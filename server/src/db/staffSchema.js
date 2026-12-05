@@ -30,6 +30,15 @@ export async function ensureUserProfileSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_password_reset_codes_user
       ON password_reset_codes (user_id, created_at DESC);
+
+    -- Private server settings set from the admin panel (e.g. the email
+    -- account that sends reset codes). Kept in the database — never in
+    -- db.json, which is committed to git.
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 }
 

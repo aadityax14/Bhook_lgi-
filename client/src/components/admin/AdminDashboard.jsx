@@ -10,6 +10,7 @@ import MenuOrderManager from './MenuOrderManager';
 import KitchenPlan from './KitchenPlan';
 import TrackingAdManager from './TrackingAdManager';
 import CategoryCirclesManager from './CategoryCirclesManager';
+import EmailSettings from './EmailSettings';
 import OrderItemDetails from '../orders/OrderItemDetails';
 import OrderStatusTabs, {
   ORDER_BUCKETS,
@@ -34,6 +35,7 @@ import {
   AlertCircle,
   Check,
   Users,
+  Mail,
 } from 'lucide-react';
 
 import { api } from '../../services/api';
@@ -2188,6 +2190,19 @@ if (order.status === 'delivered') {
               Delivery & Packing
             </button>
 
+            {/* EMAIL FOR PASSWORD RESET */}
+            <button
+              onClick={() => setActiveTab('email')}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm whitespace-nowrap ${
+                activeTab === 'email'
+                  ? 'bg-black text-white'
+                  : 'bg-gray-100 text-gray-600'
+              }`}
+            >
+              <Mail size={17} />
+              Email
+            </button>
+
             {/* KITCHEN PLAN: which chef makes what, chefs who deliver */}
             <button
               onClick={() => setActiveTab('kitchen')}
@@ -2990,6 +3005,11 @@ if (order.status === 'delivered') {
         {/* DELIVERY & PACKING TAB */}
         {activeTab === 'charges' && (
           <ChargesSettings />
+        )}
+
+        {/* EMAIL (forgot-password codes) TAB */}
+        {activeTab === 'email' && (
+          <EmailSettings />
         )}
 
         {/* STAFF TAB */}

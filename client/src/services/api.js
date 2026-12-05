@@ -215,6 +215,14 @@ export const api = {
       body: JSON.stringify(accountData),
     }),
 
+  // Admin: email account that sends password-reset codes
+  getEmailSettings: () => fetchJSON('/settings/email'),
+  saveEmailSettings: (settings) =>
+    fetchJSON('/settings/email', { method: 'PUT', body: JSON.stringify(settings) }),
+  sendTestEmail: (to) =>
+    fetchJSON('/settings/email/test', { method: 'POST', body: JSON.stringify({ to }) }),
+  clearEmailSettings: () => fetchJSON('/settings/email', { method: 'DELETE' }),
+
   // Forgot password (6-digit code by email)
   forgotPassword: (identifier) =>
     fetchJSON('/auth/forgot-password', {
