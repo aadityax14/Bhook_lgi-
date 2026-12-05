@@ -186,12 +186,12 @@ export default function HeroBanner({ onExploreZuxu }) {
 
   return (
     <section
-      className="relative mb-6 overflow-hidden rounded-3xl shadow-card-lift"
+      className="relative mb-4 overflow-hidden rounded-3xl shadow-card-lift"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
       <div
-        className={`relative min-h-[230px] sm:min-h-[270px] bg-gradient-to-br ${
+        className={`relative min-h-[140px] sm:min-h-[190px] bg-gradient-to-br ${
           slide.background || 'from-[#FFB800] to-[#F59E0B]'
         } text-black transition-all duration-500`}
       >
@@ -215,18 +215,18 @@ export default function HeroBanner({ onExploreZuxu }) {
           </>
         )}
 
-        <div className="relative z-10 flex min-h-[230px] items-center justify-between gap-4 px-6 py-7 sm:min-h-[270px] sm:px-10">
+        <div className="relative z-10 flex min-h-[140px] items-center justify-between gap-3 px-5 py-4 sm:min-h-[190px] sm:px-10 sm:py-6">
           {/* Slide content */}
           <div className={isPhotoBanner ? 'max-w-[85%]' : 'max-w-[68%]'}>
             {slide.badge && (
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-black px-3 py-1.5 text-[10px] font-black tracking-wider text-[#FFB800] sm:text-xs">
-                <Zap size={13} fill="currentColor" />
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-black px-2.5 py-1 text-[9px] font-black tracking-wider text-[#FFB800] sm:mb-3 sm:text-xs">
+                <Zap size={11} fill="currentColor" />
                 {slide.badge}
               </div>
             )}
 
             <h2
-              className={`text-3xl font-black leading-tight sm:text-5xl ${
+              className={`text-2xl font-black leading-tight sm:text-4xl ${
                 lightText
                   ? 'text-white'
                   : 'text-black'
@@ -236,7 +236,7 @@ export default function HeroBanner({ onExploreZuxu }) {
             </h2>
 
             <p
-              className={`mt-2 max-w-sm text-sm font-semibold sm:text-base ${
+              className={`mt-1 max-w-sm text-xs font-semibold line-clamp-2 sm:text-base ${
                 lightText
                   ? 'text-white/80'
                   : 'text-black/75'
@@ -250,14 +250,14 @@ export default function HeroBanner({ onExploreZuxu }) {
               <button
                 type="button"
                 onClick={handleSlideClick}
-                className={`mt-5 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black shadow-md transition hover:scale-105 sm:text-sm ${
+                className={`mt-3 inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-black shadow-md transition hover:scale-105 sm:text-sm ${
                   lightText
                     ? 'bg-[#FFB800] text-black'
                     : 'bg-black text-white'
                 }`}
               >
                 {slide.buttonText}
-                <ArrowUpRight size={15} />
+                <ArrowUpRight size={13} />
               </button>
             )}
           </div>
@@ -269,13 +269,13 @@ export default function HeroBanner({ onExploreZuxu }) {
               <img
                 src={resolveMediaUrl(slide.image)}
                 alt={slide.title}
-                className="max-h-32 max-w-full rounded-2xl object-contain drop-shadow-xl sm:max-h-48"
+                className="max-h-24 max-w-full rounded-2xl object-contain drop-shadow-xl sm:max-h-36"
                 onError={(event) => {
                   event.currentTarget.style.display = 'none';
                 }}
               />
             ) : (
-              <span className="text-6xl drop-shadow-lg sm:text-8xl">
+              <span className="text-5xl drop-shadow-lg sm:text-7xl">
                 {slide.emoji}
               </span>
             )}
@@ -290,7 +290,7 @@ export default function HeroBanner({ onExploreZuxu }) {
               type="button"
               onClick={() => goTo(activeIndex - 1)}
               aria-label="Previous slide"
-              className="absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow-md transition hover:bg-white sm:left-3 sm:h-9 sm:w-9"
+              className="absolute left-2 top-1/2 z-20 hidden sm:flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow-md transition hover:bg-white sm:left-3 sm:h-9 sm:w-9"
             >
               <ChevronLeft size={20} />
             </button>
@@ -299,23 +299,23 @@ export default function HeroBanner({ onExploreZuxu }) {
               type="button"
               onClick={() => goTo(activeIndex + 1)}
               aria-label="Next slide"
-              className="absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow-md transition hover:bg-white sm:right-3 sm:h-9 sm:w-9"
+              className="absolute right-2 top-1/2 z-20 hidden sm:flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow-md transition hover:bg-white sm:right-3 sm:h-9 sm:w-9"
             >
               <ChevronRight size={20} />
             </button>
 
             {/* Slide indicators */}
-            <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-2">
+            <div className="absolute bottom-2 left-1/2 z-20 flex -translate-x-1/2 gap-1.5">
               {visibleSlides.map((item, index) => (
                 <button
                   key={item.id || index}
                   type="button"
                   onClick={() => goTo(index)}
                   aria-label={`Go to slide ${index + 1}`}
-                  className={`h-2 rounded-full transition-all ${
+                  className={`h-1.5 rounded-full transition-all ${
                     activeIndex === index
-                      ? 'w-7 bg-black'
-                      : 'w-2 bg-black/30 hover:bg-black/60'
+                      ? 'w-5 bg-black'
+                      : 'w-1.5 bg-black/30 hover:bg-black/60'
                   }`}
                 />
               ))}

@@ -11,6 +11,8 @@ import SearchBar from './components/home/SearchBar';
 import ProductCard from './components/product/ProductCard';
 import ProductDetailsPage from './components/product/ProductDetailsPage';
 import CartDrawer from './components/cart/CartDrawer';
+import MiniCartBar from './components/cart/MiniCartBar';
+import OrderStatusBar from './components/orders/OrderStatusBar';
 import CheckoutModal from './components/checkout/CheckoutModal';
 import OrderConfirmationModal from './components/tracking/OrderConfirmationModal';
 import OrderTrackingView from './components/tracking/OrderTrackingView';
@@ -28,7 +30,6 @@ import { useCart } from './context/CartContext';
 import { useOrder } from './context/OrderContext';
 import { useAuth } from './context/AuthContext';
 import { api } from './services/api';
-import { FALLBACK_PRODUCTS } from './data/fallbackProducts';
 import { pushBackStep, useBackStep, goBack } from './utils/backNavigation';
 
 export default function App() {
@@ -43,12 +44,11 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Products state
-  const [products, setProducts] = useState(
-    FALLBACK_PRODUCTS.filter(
-      (product) =>
-        String(product.categoryId || '').toLowerCase() !== 'zuxu'
-    )
-  );
+  // Only real products from the server (no sample menu): when the
+  // server can't be reached, customers see a "can't connect" message.
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [serverDown, setServerDown] = useState(false);
 
   // Modal / Drawer states
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -128,91 +128,35 @@ export default function App() {
         searchQuery
       );
 
-      if (res && Array.isArray(res.data) && res.data.length > 0) {
-
-        // IMPORTANT:
-        // Only Bhook_Lgi products are shown in the main shop.
-        // Zuxu products are displayed separately in ZuxuStore.jsx.
-
-        const bhookProducts = res.data.filter(
-          (product) => !isZuxuProduct(product)
-        );
-
-        setProducts(bhookProducts);
-
-      } else {
-        // Fallback products
-        let filtered = [...FALLBACK_PRODUCTS];
-
-        // Always exclude Zuxu products.
-        filtered = filtered.filter(
-          (product) => !isZuxuProduct(product)
-        );
-
-        if (activeCategory !== 'all') {
-          if (activeCategory === 'cooked') {
-            filtered = filtered.filter(
-              (product) => product.isCooked
-            );
-          } else if (activeCategory === 'uncooked') {
-            filtered = filtered.filter(
-              (product) => !product.isCooked
-            );
-          } else {
-            filtered = filtered.filter(
-              (product) =>
-                product.categoryId === activeCategory
-            );
-          }
-        }
-
-        if (searchQuery) {
-          const q = searchQuery.toLowerCase();
-
-          filtered = filtered.filter(
-            (product) =>
-              (product.name || '').toLowerCase().includes(q) ||
-              (product.description || '').toLowerCase().includes(q)
-          );
-        }
-
-        setProducts(filtered);
-      }
+      // Only Bhook_Lgi products are shown in the main shop.
+      // Zuxu products are displayed separately in ZuxuStore.jsx.
+      const list = res && Array.isArray(res.data) ? res.data : [];
+      setProducts(list.filter((product) => !isZuxuProduct(product)));
+      setServerDown(false);
 
     } catch (err) {
-      console.warn(
-        'API getProducts fallback:',
-        err.message
-      );
+      console.warn('Could not load products:', err.message);
 
-      // If API fails, show only Bhook_Lgi fallback products.
-      let filtered = [...FALLBACK_PRODUCTS].filter(
-        (product) => !isZuxuProduct(product)
-      );
-
-      if (activeCategory !== 'all') {
-        if (activeCategory === 'cooked') {
-          filtered = filtered.filter(
-            (product) => product.isCooked
-          );
-        } else if (activeCategory === 'uncooked') {
-          filtered = filtered.filter(
-            (product) => !product.isCooked
-          );
-        } else {
-          filtered = filtered.filter(
-            (product) => product.categoryId === activeCategory
-          );
-        }
-      }
-
-      setProducts(filtered);
+      // Server unreachable: show no products (never a sample menu).
+      // HTTP errors (err.status) mean the server answered.
+      setProducts([]);
+      setServerDown(!err?.status);
+    } finally {
+      setProductsLoading(false);
     }
   }, [activeCategory, searchQuery]);
 
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
+
+  // Server offline: keep trying every 10 seconds so the menu
+  // appears by itself once it's back.
+  useEffect(() => {
+    if (!serverDown) return undefined;
+    const retry = setInterval(loadProducts, 10000);
+    return () => clearInterval(retry);
+  }, [serverDown, loadProducts]);
 
   // Star rating of every product (shown on the menu cards)
   const [ratings, setRatings] = useState({});
@@ -347,6 +291,7 @@ export default function App() {
           onBackToMenu={() => goToTab('home')}
           onOpenAllOrders={() => goToTab('all-orders')}
           onExploreZuxu={handleExploreZuxu}
+          onWorkWithUs={() => setShowWorkWithBhookLgi(true)}
         />
       );
     }
@@ -365,13 +310,25 @@ export default function App() {
           />
         )}
 
-        {/* SEARCH */}
-        <SearchBar
-          search={searchQuery}
-          setSearch={setSearchQuery}
-        />
+        {/* SEARCH — on phones it has its own screen (Search in the
+            bottom menu); computers keep the box on the menu. */}
+        {activeTab === 'search' ? (
+          <SearchBar
+            search={searchQuery}
+            setSearch={setSearchQuery}
+            autoFocus
+          />
+        ) : (
+          <div className="hidden sm:block">
+            <SearchBar
+              search={searchQuery}
+              setSearch={setSearchQuery}
+            />
+          </div>
+        )}
 
-        {/* CATEGORY TABS */}
+        {/* CATEGORY TABS (food circles) */}
+        {activeTab !== 'search' && (
         <CategoryTabs
           activeCategory={activeCategory}
           onSelectCategory={(cat) => {
@@ -385,34 +342,55 @@ export default function App() {
             }
           }}
         />
+        )}
 
         {/* PRODUCT GRID */}
         <div>
 
-          <div className="flex items-center justify-between mb-4">
-            <div>
-
-              <h3 className="text-xl font-black text-brand-black tracking-tight">
-                {activeCategory === 'all'
-                  ? 'All Hostel Munchies 🔥'
-                  : `${activeCategory.toUpperCase()} Selection`}
-              </h3>
-
-              <span className="text-xs text-gray-500 font-semibold">
-                {products.length} items ready to order
-              </span>
-
-            </div>
-
-            <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500">
-              <span className="hidden sm:inline">
-                Late night fast prep
-              </span>
-            </div>
-
+          {/* Section title under the food circles */}
+          <div className="mb-3">
+            <h3 className="text-lg font-black text-brand-black tracking-tight">
+              {searchQuery
+                ? `Results for “${searchQuery}”`
+                : activeTab === 'search'
+                ? 'Everything on the menu'
+                : activeCategory === 'all'
+                ? 'Trending Hot 🔥'
+                : `${activeCategory.charAt(0).toUpperCase()}${activeCategory.slice(1)} 🔥`}
+            </h3>
+            {!searchQuery && activeTab !== 'search' && activeCategory === 'all' && (
+              <p className="text-xs font-semibold text-gray-500">What the hostel is craving right now</p>
+            )}
           </div>
 
-          {products.length === 0 ? (
+          {products.length === 0 && productsLoading ? (
+
+            <div className="bg-white rounded-3xl p-10 text-center border border-gray-100 shadow-soft text-sm font-semibold text-gray-500">
+              Loading the menu…
+            </div>
+
+          ) : products.length === 0 && serverDown ? (
+
+            <div className="bg-white rounded-3xl p-10 text-center border border-gray-100 shadow-soft">
+              <div className="text-3xl mb-2">📡</div>
+              <h4 className="font-extrabold text-brand-black text-base">
+                Can't connect to Bhook_Lgi right now
+              </h4>
+              <p className="text-xs text-gray-500 mt-1">
+                Check your internet, or the kitchen may be offline. Try again in a moment.
+              </p>
+              <button
+                onClick={() => {
+                  setProductsLoading(true);
+                  loadProducts();
+                }}
+                className="mt-4 px-4 py-2 bg-brand-yellow text-brand-black rounded-xl text-xs font-bold shadow-xs"
+              >
+                Try again
+              </button>
+            </div>
+
+          ) : products.length === 0 ? (
 
             <div className="bg-white rounded-3xl p-10 text-center border border-gray-100 shadow-soft">
 
@@ -554,16 +532,42 @@ export default function App() {
             {renderContent()}
           </main>
 
+          {/* MOBILE, just above the bottom menu:
+              on Menu / Search → the latest order's live status (if any),
+              otherwise (and on other screens) → what's in the cart */}
+          {!isAdminView && !isCartOpen && !isCheckoutOpen && !selectedProduct && (
+            <>
+              {!isZuxuView && ['home', 'menu', 'search'].includes(activeTab) ? (
+                <OrderStatusBar
+                  onOpenOrder={(orderId) => openOrderTracking(orderId)}
+                  fallback={<MiniCartBar onOpenCart={() => setIsCartOpen(true)} />}
+                />
+              ) : (
+                <MiniCartBar onOpenCart={() => setIsCartOpen(true)} />
+              )}
+            </>
+          )}
+
           {/* BOTTOM NAVIGATION */}
           <BottomNav
             activeTab={activeTab}
             setActiveTab={(tab) => {
               setIsZuxuView(false);
+              setIsCartOpen(false);
+              // Search looks through the whole menu; leaving it clears
+              // the search so the Menu shows everything again.
+              if (tab === 'search') setActiveCategory('all');
+              if (tab !== 'search' && activeTab === 'search') setSearchQuery('');
               goToTab(tab);
+              window.scrollTo({ top: 0 });
             }}
             onOpenCart={() => setIsCartOpen(true)}
-            onOpenZuxu={handleExploreZuxu}
+            onOpenZuxu={() => {
+              setIsCartOpen(false);
+              handleExploreZuxu();
+            }}
             isZuxuActive={isZuxuView && !isAdminView}
+            isCartActive={isCartOpen}
           />
 
         </div>
@@ -581,6 +585,7 @@ export default function App() {
             product={selectedProduct}
             onClose={() => setSelectedProduct(null)}
             onOpenCart={() => setIsCartOpen(true)}
+            onSelectProduct={(p) => setSelectedProduct(p)}
           />
         )}
 
@@ -596,6 +601,17 @@ export default function App() {
           isOpen={isCartOpen}
           onClose={() => setIsCartOpen(false)}
           onProceedToCheckout={() => setIsCheckoutOpen(true)}
+          onAddMore={(shop) => {
+            setSelectedProduct(null);
+            if (shop === 'zuxu') {
+              handleExploreZuxu();
+              return;
+            }
+            setIsAdminView(false);
+            setIsZuxuView(false);
+            goToTab('menu');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
 
         {/* CHECKOUT */}

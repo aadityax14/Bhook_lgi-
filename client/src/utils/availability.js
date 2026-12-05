@@ -15,5 +15,8 @@ export function availableHostelsOf(product) {
 export function isAvailableInHostel(product, hostel) {
   const hostels = availableHostelsOf(product);
   if (hostels.length === 0) return true;
+  // Hostel not known yet (not signed in): show it; the server checks
+  // the real hostel when the order is placed.
+  if (!normalizeHostel(hostel)) return true;
   return hostels.includes(normalizeHostel(hostel));
 }

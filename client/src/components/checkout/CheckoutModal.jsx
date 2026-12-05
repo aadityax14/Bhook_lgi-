@@ -13,23 +13,24 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
   const { placeOrder, loading } = useOrder();
   const { user, updateUser, isAuthenticated } = useAuth();
 
+  // Filled from the signed-in account only (no demo values).
   const [formData, setFormData] = useState({
-    name: user.name || 'Aaditya Yadav',
-    phone: user.phone || '9876543210',
-    hostel: user.hostel || 'GH4',
+    name: user.name || '',
+    phone: user.phone || '',
+    hostel: user.hostel || '',
     roomNumber: user.roomNumber || '',
     deliveryType: 'room_delivery', // 'room_delivery' or 'pickup'
-    notes: user.deliveryNote || 'Please call when you reach the wing.'
+    notes: user.deliveryNote || ''
   });
 
   useEffect(() => {
   if (isOpen) {
     setFormData(prev => ({
       ...prev,
-      hostel: user.hostel || 'GH4',
+      hostel: user.hostel || '',
       roomNumber: user.roomNumber || '',
-      name: user.name || 'Aaditya Yadav',
-      phone: user.phone || '9876543210',
+      name: user.name || '',
+      phone: user.phone || '',
       // Default delivery note from My Profile
       ...(user.deliveryNote ? { notes: user.deliveryNote } : {})
     }));
@@ -70,6 +71,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
 
     if (!formData.name.trim() || !formData.roomNumber.trim() || !formData.phone.trim()) {
       setError('Please fill in your name, room number, and mobile number!');
+      return;
+    }
+
+    if (!formData.hostel) {
+      setError('Please choose your hostel.');
       return;
     }
 

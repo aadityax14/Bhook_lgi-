@@ -1,27 +1,25 @@
-import React, { useEffect } from 'react';
-import confetti from 'canvas-confetti';
-import { Clock, ShoppingBag, ArrowRight } from 'lucide-react';
+import { Clock, ShoppingBag, ArrowRight, X } from 'lucide-react';
 
-export default function OrderConfirmationModal({ order, onTrackOrder }) {
-  useEffect(() => {
-    // Fire festive confetti burst
-    try {
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#FFB800', '#121212', '#EF4444', '#10B981', '#FFFFFF']
-      });
-    } catch (e) {
-      console.log(e);
-    }
-  }, []);
-
+// (The confetti / party-popper burst was removed: it fired every time
+// the app opened, because this popup is always on the page.)
+export default function OrderConfirmationModal({ order, onTrackOrder, onClose }) {
   if (!order) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="relative w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl text-center border border-brand-yellow/30 animate-bounce-in">
+        {/* Close */}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+
         {/* Animated Celebration Icon */}
         <div className="w-20 h-20 mx-auto bg-brand-yellowLight border-4 border-brand-yellow rounded-full flex items-center justify-center mb-4 shadow-yellow-glow animate-pulse">
           <span className="text-4xl">🎉</span>
@@ -47,9 +45,9 @@ export default function OrderConfirmationModal({ order, onTrackOrder }) {
           <div className="flex justify-between items-center">
             <span className="text-gray-500 flex items-center gap-1">
               <Clock className="w-3.5 h-3.5 text-brand-yellow" />
-              Est. Preparation Time:
+              Estimated time:
             </span>
-            <span className="font-extrabold text-brand-black">~{order.etaMinutes || 15} Mins</span>
+            <span className="font-extrabold text-brand-black text-right">Shown when the kitchen accepts</span>
           </div>
 
           <div className="flex justify-between items-center">

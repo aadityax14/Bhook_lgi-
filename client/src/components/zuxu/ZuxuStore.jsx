@@ -14,6 +14,28 @@ import ZuxuProductDetails from '../ZuxuProductDetails';
 import { api } from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import CustomOrderSection from './CustomOrderSection';
+
+// Product-sized card at the end of the grid: tells customers they can
+// ask Zuxu for something custom, and jumps to the custom-order form.
+function CustomItemCard() {
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        document.getElementById('zuxu-custom-order')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+      className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-pink-300 bg-pink-50/60 p-4 text-center transition hover:border-pink-500 hover:bg-pink-50 active:scale-[0.98]"
+    >
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-3xl font-black text-pink-600 shadow-sm">
+        +
+      </span>
+      <span className="text-sm font-black text-brand-black">Custom item</span>
+      <span className="text-[11px] leading-snug text-gray-500">
+        Can't find it? Tell Zuxu what you want — photo + idea — and get a price.
+      </span>
+    </button>
+  );
+}
 import { Stars } from './ZuxuShared';
 import LoginModal from '../common/LoginModal';
 import { useBackStep } from '../../utils/backNavigation';
@@ -330,7 +352,7 @@ export default function ZuxuStore({ onBack }) {
             </h3>
 
             <p className="text-xs text-gray-400 mt-1">
-              Zuxu will add more cute products soon.
+              Want something special? Ask for a custom item below.
             </p>
           </div>
         )}
@@ -477,24 +499,14 @@ export default function ZuxuStore({ onBack }) {
               );
             })}
 
+            {/* Last card: ask for something custom */}
+            <CustomItemCard />
+
           </div>
         )}
 
-        {/* BOTTOM NOTE */}
-        <div className="mt-8 bg-brand-yellowLight rounded-3xl p-5 text-center border border-brand-yellow/20">
-          <div className="text-2xl mb-2">💛</div>
-
-          <h3 className="font-black text-brand-black">
-            More cute things are coming
-          </h3>
-
-          <p className="text-xs text-gray-500 mt-1">
-            Zuxu is growing its handmade collection.
-          </p>
-        </div>
-
-        {/* CUSTOM ORDERS (bottom of the page) */}
-        <div className="mt-6">
+        {/* CUSTOM ORDERS (right under the products) */}
+        <div id="zuxu-custom-order" className="mt-8 scroll-mt-24">
           <CustomOrderSection onOpenSignIn={() => setShowSignIn(true)} />
         </div>
 

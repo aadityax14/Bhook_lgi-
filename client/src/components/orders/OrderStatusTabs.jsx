@@ -26,7 +26,7 @@ export const ORDER_BUCKETS = {
   ready: {
     label: 'Ready',
     hint: 'Packed, waiting for pickup',
-    emoji: '🥡',
+    emoji: '🍱',
     statuses: ['ready', 'ready_to_dispatch'],
     card: 'bg-emerald-50 border-emerald-200 text-emerald-700',
     active: 'bg-emerald-600 border-emerald-600 text-white',

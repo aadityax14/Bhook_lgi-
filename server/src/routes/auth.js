@@ -1,13 +1,16 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { pool } from '../db/postgres.js';
 import {
   requireAuth,
   requireRole,
   signToken,
   normalizeRole,
-  accountBlockedMessage
+  accountBlockedMessage,
+  getSecret
 } from '../middleware/auth.js';
+import { sendPasswordResetCode, MailNotConfiguredError } from '../services/mailer.js';
 import { store } from '../db/store.js';
 
 const router = express.Router();
@@ -279,6 +282,8 @@ router.post('/login', async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(401).json({
         success: false,
+        // The app opens "Create account" by itself on this code.
+        code: 'ACCOUNT_NOT_FOUND',
         error: 'Account not found. Please create an account first.'
       });
     }
@@ -294,6 +299,8 @@ router.post('/login', async (req, res) => {
     if (!passwordMatches) {
       return res.status(401).json({
         success: false,
+        // The app shows "Forgot password?" only after this.
+        code: 'WRONG_PASSWORD',
         error: 'Incorrect password.'
       });
     }
@@ -329,6 +336,285 @@ router.post('/login', async (req, res) => {
       success: false,
       error: 'Unable to sign in.'
     });
+  }
+});
+
+
+// ==================================================
+// FORGOT PASSWORD — 6-digit code by email
+//
+//   1. POST /forgot-password      { identifier }            → code emailed
+//   2. POST /verify-reset-code    { identifier, code }      → code is right?
+//   3. POST /reset-password       { identifier, code, newPassword }
+//                                  → password changed + signed in
+//
+// Only the person who can read the account's own email gets the code.
+// Codes: hashed in the DB, 10 minutes, 5 wrong tries, single use.
+// Sending: one code per 60 seconds, 5 per hour per account.
+// ==================================================
+
+const RESET_CODE_MINUTES = 10;
+const RESET_MAX_ATTEMPTS = 5;
+const RESET_RESEND_SECONDS = 60;
+const RESET_MAX_PER_HOUR = 5;
+
+const hashResetCode = (userId, code) =>
+  crypto.createHmac('sha256', getSecret()).update(`${userId}:${code}`).digest('hex');
+
+const sameHash = (a, b) => {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+};
+
+// "aaditya@gmail.com" → "aa*****@gmail.com"
+function maskEmail(email) {
+  const [local, domain] = String(email).split('@');
+  if (!domain) return '***';
+  const shown = local.slice(0, Math.min(2, local.length));
+  return `${shown}${'*'.repeat(Math.max(3, local.length - shown.length))}@${domain}`;
+}
+
+// Customer / admin account by phone or email (staff reset with the admin).
+async function findAccountForReset(identifier) {
+  const raw = String(identifier || '').trim();
+  if (!raw) return null;
+
+  const result = await pool.query(
+    `SELECT id, name, email, role, is_blocked, terminated_at
+       FROM users
+      WHERE phone = $1 OR phone = $2 OR LOWER(email) = LOWER($1)
+      ORDER BY (terminated_at IS NULL) DESC
+      LIMIT 1`,
+    [raw, normalizePhone(raw)]
+  );
+
+  return result.rows[0] || null;
+}
+
+// Checks identifier + code. Wrong code counts as one try.
+// → { ok: true, user, codeRow } | { ok: false, status, body }
+async function checkResetCode(identifier, code) {
+  const cleanCode = String(code || '').replace(/\D/g, '');
+  if (cleanCode.length !== 6) {
+    return { ok: false, status: 400, body: { success: false, error: 'Enter the 6-digit code from the email.' } };
+  }
+
+  const user = await findAccountForReset(identifier);
+  if (!user) {
+    return { ok: false, status: 400, body: { success: false, code: 'CODE_INVALID', error: 'This code is not valid. Request a new one.' } };
+  }
+
+  const result = await pool.query(
+    `SELECT id, code_hash, attempts, expires_at
+       FROM password_reset_codes
+      WHERE user_id = $1 AND used_at IS NULL
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [user.id]
+  );
+  const row = result.rows[0];
+
+  if (!row || new Date(row.expires_at) < new Date()) {
+    return { ok: false, status: 400, body: { success: false, code: 'CODE_EXPIRED', error: 'This code has expired. Request a new one.' } };
+  }
+
+  if (row.attempts >= RESET_MAX_ATTEMPTS) {
+    await pool.query('UPDATE password_reset_codes SET used_at = NOW() WHERE id = $1', [row.id]);
+    return { ok: false, status: 429, body: { success: false, code: 'CODE_EXPIRED', error: 'Too many wrong tries. Request a new code.' } };
+  }
+
+  if (!sameHash(row.code_hash, hashResetCode(user.id, cleanCode))) {
+    const updated = await pool.query(
+      'UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts',
+      [row.id]
+    );
+    const left = RESET_MAX_ATTEMPTS - updated.rows[0].attempts;
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        success: false,
+        code: left > 0 ? 'CODE_WRONG' : 'CODE_EXPIRED',
+        error: left > 0
+          ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.`
+          : 'Too many wrong tries. Request a new code.'
+      }
+    };
+  }
+
+  return { ok: true, user, codeRow: row };
+}
+
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const identifier = String(req.body?.identifier || '').trim();
+
+    if (!identifier) {
+      return res.status(400).json({ success: false, error: 'Enter your phone number or email.' });
+    }
+
+    if (STAFF_LOGIN_ID.test(identifier)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Chefs and delivery partners: ask the admin to reset your password.'
+      });
+    }
+
+    const user = await findAccountForReset(identifier);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        code: 'ACCOUNT_NOT_FOUND',
+        error: 'No account with this phone or email. Please create an account.'
+      });
+    }
+
+    const blockedMessage = accountBlockedMessage(user);
+    if (blockedMessage) {
+      return res.status(403).json({ success: false, code: 'ACCOUNT_BLOCKED', error: blockedMessage });
+    }
+
+    if (!user.email) {
+      return res.status(400).json({
+        success: false,
+        code: 'NO_EMAIL',
+        error: 'This account has no email saved, so we can’t send a code. Please contact Bhook_Lgi to reset your password.'
+      });
+    }
+
+    // Anti-spam: 60 s between codes, 5 per hour.
+    const recent = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS last_hour,
+         EXTRACT(EPOCH FROM (NOW() - MAX(created_at)))::int AS seconds_since_last
+       FROM password_reset_codes
+      WHERE user_id = $1`,
+      [user.id]
+    );
+    const { last_hour: lastHour, seconds_since_last: sinceLast } = recent.rows[0];
+
+    if (sinceLast !== null && sinceLast < RESET_RESEND_SECONDS) {
+      const wait = RESET_RESEND_SECONDS - sinceLast;
+      return res.status(429).json({
+        success: false,
+        code: 'TOO_SOON',
+        data: { retryAfter: wait },
+        error: `Please wait ${wait} seconds before asking for a new code.`
+      });
+    }
+
+    if (lastHour >= RESET_MAX_PER_HOUR) {
+      return res.status(429).json({
+        success: false,
+        code: 'TOO_MANY',
+        error: 'Too many codes requested. Please try again in an hour.'
+      });
+    }
+
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+
+    // A new code cancels every older one.
+    await pool.query(
+      'UPDATE password_reset_codes SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL',
+      [user.id]
+    );
+    await pool.query(
+      `INSERT INTO password_reset_codes (user_id, code_hash, expires_at)
+       VALUES ($1, $2, NOW() + ($3 || ' minutes')::interval)`,
+      [user.id, hashResetCode(user.id, code), String(RESET_CODE_MINUTES)]
+    );
+
+    try {
+      await sendPasswordResetCode({ to: user.email, name: user.name, code, minutes: RESET_CODE_MINUTES });
+    } catch (mailError) {
+      console.error('RESET EMAIL ERROR:', mailError);
+      // The code can't reach them: cancel it so it doesn't count.
+      await pool.query(
+        'DELETE FROM password_reset_codes WHERE user_id = $1 AND used_at IS NULL',
+        [user.id]
+      );
+      return res.status(503).json({
+        success: false,
+        error: mailError instanceof MailNotConfiguredError
+          ? 'Password reset by email is not available right now. Please contact Bhook_Lgi.'
+          : 'Could not send the email. Please try again in a minute.'
+      });
+    }
+
+    return res.json({
+      success: true,
+      sentTo: maskEmail(user.email),
+      expiresInMinutes: RESET_CODE_MINUTES,
+      resendAfter: RESET_RESEND_SECONDS
+    });
+  } catch (error) {
+    console.error('FORGOT PASSWORD ERROR:', error);
+    return res.status(500).json({ success: false, error: 'Could not start password reset.' });
+  }
+});
+
+router.post('/verify-reset-code', async (req, res) => {
+  try {
+    const check = await checkResetCode(req.body?.identifier, req.body?.code);
+    if (!check.ok) return res.status(check.status).json(check.body);
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('VERIFY RESET CODE ERROR:', error);
+    return res.status(500).json({ success: false, error: 'Could not check the code.' });
+  }
+});
+
+router.post('/reset-password', async (req, res) => {
+  try {
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
+    }
+
+    const check = await checkResetCode(req.body?.identifier, req.body?.code);
+    if (!check.ok) return res.status(check.status).json(check.body);
+
+    const { user, codeRow } = check;
+
+    const blockedMessage = accountBlockedMessage(user);
+    if (blockedMessage) {
+      return res.status(403).json({ success: false, code: 'ACCOUNT_BLOCKED', error: blockedMessage });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    // Single use: only succeeds if nobody used this code a moment ago.
+    const used = await pool.query(
+      'UPDATE password_reset_codes SET used_at = NOW() WHERE id = $1 AND used_at IS NULL',
+      [codeRow.id]
+    );
+    if (used.rowCount === 0) {
+      return res.status(400).json({ success: false, code: 'CODE_EXPIRED', error: 'This code was already used. Request a new one.' });
+    }
+
+    const updated = await pool.query(
+      `UPDATE users
+          SET password_hash = $1, updated_at = NOW(), last_login_at = NOW(), last_seen_at = NOW()
+        WHERE id = $2
+        RETURNING ${USER_COLUMNS}`,
+      [passwordHash, user.id]
+    );
+
+    const account = updated.rows[0];
+    const token = signToken({ id: account.id, role: account.role, kind: 'user' });
+
+    return res.json({
+      success: true,
+      message: 'Password changed. You are signed in.',
+      user: formatUser(account),
+      token
+    });
+  } catch (error) {
+    console.error('RESET PASSWORD ERROR:', error);
+    return res.status(500).json({ success: false, error: 'Could not reset the password.' });
   }
 });
 

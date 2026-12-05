@@ -1,9 +1,9 @@
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Clock, Phone, MapPin, ArrowLeft, Star } from 'lucide-react';
 import { useOrder } from '../../context/OrderContext';
-import { api, resolveMediaUrl } from '../../services/api';
-import { DEFAULT_TRACKING_AD, withTrackingAdDefaults } from '../../data/trackingAd';
+import { api } from '../../services/api';
+import PromoCarousel from './PromoCarousel';
 import ReviewModal from '../zuxu/ReviewModal';
 import { PhotoStrip, formatDate } from '../zuxu/ZuxuShared';
 
@@ -68,7 +68,7 @@ const STAGES = [
     key: 'ready',
     title: 'Food Ready',
     desc: 'Freshly packed in kitchen',
-    icon: '🥡'
+    icon: '🍱'
   },
   {
     key: 'out_for_delivery',
@@ -84,63 +84,56 @@ const STAGES = [
   }
 ];
 
+// Estimated time for a food order. It starts only when the kitchen
+// accepts, using the time the admin set on the products.
+function foodEtaText(order) {
+  if (order.status === 'cancelled') return 'Cancelled';
+  if (order.status === 'placed') return 'After the kitchen accepts';
+  if (!order.etaAt) return 'Kitchen accepted ✓';
+
+  const at = new Date(order.etaAt);
+  const clock = at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const minsLeft = Math.round((at.getTime() - Date.now()) / 60000);
+
+  if (minsLeft <= 0) return `Any minute now (by ${clock})`;
+  return `~${minsLeft} min · by ${clock}`;
+}
+
 export default function OrderTrackingView({
   onBackToMenu,
   onOpenAllOrders,
-  onExploreZuxu
+  onExploreZuxu,
+  onWorkWithUs
 }) {
   const { activeOrder, fetchOrders } = useOrder();
 
-  // Slider state
-  const sliderRef = useRef(null);
-  const [activeSlide, setActiveSlide] = useState(0);
+  // Customer cancels (only before the order is accepted; the server
+  // checks again in case it was accepted a moment ago).
+  const [cancelling, setCancelling] = useState(false);
 
-  // Zuxu ad (text + photos set by the admin)
-  const [trackingAd, setTrackingAd] = useState(DEFAULT_TRACKING_AD);
-  const [adPhoto, setAdPhoto] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.getTrackingAd()
-      .then((res) => {
-        if (!cancelled) setTrackingAd(withTrackingAdDefaults(res?.data));
-      })
-      .catch(() => {
-        // Keep the default ad
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const showAd = trackingAd.enabled !== false;
-  const adImages = trackingAd.images?.length ? trackingAd.images : DEFAULT_TRACKING_AD.images;
-
-  // Detect currently visible slide
-  const handleSliderScroll = () => {
-    if (!sliderRef.current) return;
-
-    const slideWidth = sliderRef.current.clientWidth;
-
-    if (!slideWidth) return;
-
-    const index = Math.round(
-      sliderRef.current.scrollLeft / slideWidth
-    );
-
-    setActiveSlide(index);
+  const handleCancelOrder = async () => {
+    if (!activeOrder) return;
+    if (!window.confirm(`Cancel order ${activeOrder.orderNumber || ''}?`)) return;
+    try {
+      setCancelling(true);
+      await api.cancelMyOrder(activeOrder.id);
+      await fetchOrders();
+    } catch (err) {
+      window.alert(err.message || 'Could not cancel the order.');
+      await fetchOrders();
+    } finally {
+      setCancelling(false);
+    }
   };
 
-  // Navigate using pagination dots
-  const goToSlide = (index) => {
-    if (!sliderRef.current) return;
-
-    sliderRef.current.scrollTo({
-      left: index * sliderRef.current.clientWidth,
-      behavior: 'smooth'
-    });
-
-    setActiveSlide(index);
+  // Promo carousel button → open what the admin chose for that slide
+  const handlePromoAction = (slide) => {
+    if (slide.action === 'menu') onBackToMenu?.();
+    else if (slide.action === 'zuxu') onExploreZuxu?.();
+    else if (slide.action === 'work') onWorkWithUs?.();
+    else if (slide.action === 'link' && slide.link?.startsWith('https://')) {
+      window.open(slide.link, '_blank', 'noopener,noreferrer');
+    }
   };
 
   // Refresh order status
@@ -234,219 +227,99 @@ export default function OrderTrackingView({
 
       </div>
 
-      {/* ZUXU + ORDER STATUS SLIDER */}
-      <div className="relative">
+      {/* PROMO CAROUSEL — offers set by the admin (Admin → Banners) */}
+      <PromoCarousel onAction={handlePromoAction} />
 
-        <div
-          ref={sliderRef}
-          onScroll={handleSliderScroll}
-          className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth rounded-3xl"
-          style={{
-            scrollbarWidth: 'none',
-            msOverflowStyle: 'none'
-          }}
-        >
+      {/* LIVE ORDER STATUS */}
+      <div className="bg-brand-black text-white rounded-3xl p-6 shadow-xl relative overflow-hidden min-h-[220px]">
 
-          {/* SLIDE 1 - ZUXU ADVERTISEMENT (admin edits it: Admin → Banners) */}
-          {showAd && (
-          <div className="w-full flex-none snap-center">
+        <div className="absolute top-0 right-0 w-48 h-48 bg-brand-yellow/20 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="relative overflow-hidden min-h-[220px] bg-gradient-to-br from-pink-50 via-white to-rose-100 rounded-3xl p-5 sm:p-6 border border-pink-100 shadow-soft">
+        <div className="relative z-10">
 
-              <div className="absolute -right-10 -top-10 w-40 h-40 bg-pink-200/50 rounded-full blur-3xl pointer-events-none" />
+          <div className="flex items-center justify-between text-xs font-bold text-gray-400 mb-4">
 
-              <div className="relative flex items-center gap-3 sm:gap-5">
+            <span>ORDER {activeOrder.orderNumber}</span>
 
-                <div className="flex-1 min-w-0">
+            <span className="flex items-center gap-1 text-emerald-400">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+              Live Tracking
+            </span>
 
-                  {trackingAd.badge && (
-                    <span className="inline-block px-2.5 py-1 rounded-full bg-pink-100 text-pink-700 text-[9px] sm:text-[10px] font-black tracking-wide mb-3">
-                      {trackingAd.badge}
-                    </span>
-                  )}
-
-                  <h2 className="text-xl sm:text-2xl font-black text-gray-900">
-                    {trackingAd.title}
-                  </h2>
-
-                  <p className="text-xs sm:text-sm text-gray-600 mt-2 leading-relaxed">
-                    {trackingAd.subtitle}
-                  </p>
-
-                  <button
-                    onClick={onExploreZuxu}
-                    className="mt-4 px-4 py-2.5 bg-gray-900 text-white rounded-xl text-xs font-black hover:bg-gray-800 active:scale-95 transition-all"
-                  >
-                    {trackingAd.buttonText}
-                  </button>
-
-                </div>
-
-                {/* PRODUCT PHOTO (tap the small ones to switch) */}
-                <button
-                  type="button"
-                  onClick={onExploreZuxu}
-                  className="shrink-0 w-24 h-24 sm:w-32 sm:h-32 bg-white rounded-2xl border border-pink-100 shadow-sm overflow-hidden flex items-center justify-center"
-                  aria-label="Open Zuxu"
-                >
-
-                  <img
-                    src={resolveMediaUrl(adImages[adPhoto] || adImages[0]) || adImages[0]}
-                    alt="Zuxu Handmade Gifts"
-                    className={`w-full h-full ${
-                      (adImages[adPhoto] || adImages[0]) === '/zuxu.png' ? 'object-contain' : 'object-cover'
-                    }`}
-                  />
-
-                </button>
-
-              </div>
-
-              {adImages.length > 1 && (
-                <div className="relative mt-3 flex justify-end gap-2">
-                  {adImages.map((src, index) => (
-                    <button
-                      key={src}
-                      type="button"
-                      onClick={() => setAdPhoto(index)}
-                      className={`w-11 h-11 rounded-xl overflow-hidden border-2 bg-white ${
-                        index === adPhoto ? 'border-pink-400' : 'border-transparent opacity-80'
-                      }`}
-                      aria-label={`Show photo ${index + 1}`}
-                    >
-                      <img src={resolveMediaUrl(src) || src} alt="" className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-4 text-center text-[9px] font-bold text-pink-500">
-                ADVERTISEMENT
-              </div>
-
-            </div>
           </div>
-          )}
 
-          {/* SLIDE 2 - LIVE ORDER STATUS */}
-          <div className="w-full flex-none snap-center">
+          <h2 className="text-2xl sm:text-3xl font-black text-brand-yellow flex items-center gap-2">
 
-            <div className="bg-brand-black text-white rounded-3xl p-6 shadow-xl relative overflow-hidden min-h-[220px]">
+            <span>{activeStage.icon}</span>
 
-              <div className="absolute top-0 right-0 w-48 h-48 bg-brand-yellow/20 rounded-full blur-3xl pointer-events-none" />
+            {isCancelled
+              ? 'Order Cancelled'
+              : activeStage.title}
 
-              <div className="relative z-10">
+          </h2>
 
-                <div className="flex items-center justify-between text-xs font-bold text-gray-400 mb-4">
+          <p className="mt-2 text-xs sm:text-sm text-gray-300 font-medium">
 
-                  <span>ORDER {activeOrder.orderNumber}</span>
+            {isCancelled
+              ? 'This order was cancelled by the kitchen or customer.'
+              : isDelivered
+              ? isZuxuOrder
+                ? 'Your Zuxu order has been delivered! Rate it below 💛'
+                : 'Your Bhook_Lgi food has been delivered! Enjoy — and rate it below 😋'
+              : activeStage.desc}
 
-                  <span className="flex items-center gap-1 text-emerald-400">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    Live Tracking
-                  </span>
+          </p>
 
+          {/* DELIVERY DETAILS */}
+          <div className="mt-5 pt-4 border-t border-gray-800 flex flex-wrap justify-between gap-4 text-xs">
+
+            <div className="flex items-center gap-2">
+
+              <div className="p-2 rounded-xl bg-gray-800 text-brand-yellow">
+                <MapPin className="w-4 h-4" />
+              </div>
+
+              <div>
+
+                <div className="text-[10px] text-gray-400 font-bold uppercase">
+                  Destination
                 </div>
 
-                <h2 className="text-2xl sm:text-3xl font-black text-brand-yellow flex items-center gap-2">
-
-                  <span>{activeStage.icon}</span>
-
-                  {isCancelled
-                    ? 'Order Cancelled'
-                    : activeStage.title}
-
-                </h2>
-
-                <p className="mt-2 text-xs sm:text-sm text-gray-300 font-medium">
-
-                  {isCancelled
-                    ? 'This order was cancelled by the kitchen or customer.'
-                    : isDelivered
-                    ? isZuxuOrder
-                      ? 'Your Zuxu order has been delivered! Rate it below 💛'
-                      : 'Your Bhook_Lgi food has been delivered! Enjoy — and rate it below 😋'
-                    : activeStage.desc}
-
-                </p>
-
-                {/* DELIVERY DETAILS */}
-                <div className="mt-5 pt-4 border-t border-gray-800 flex flex-wrap justify-between gap-4 text-xs">
-
-                  <div className="flex items-center gap-2">
-
-                    <div className="p-2 rounded-xl bg-gray-800 text-brand-yellow">
-                      <MapPin className="w-4 h-4" />
-                    </div>
-
-                    <div>
-
-                      <div className="text-[10px] text-gray-400 font-bold uppercase">
-                        Destination
-                      </div>
-
-                      <div className="font-extrabold text-white">
-                        {activeOrder.hostel}, Room {activeOrder.roomNumber}
-                      </div>
-
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-
-                    <div className="p-2 rounded-xl bg-gray-800 text-brand-yellow">
-                      <Clock className="w-4 h-4" />
-                    </div>
-
-                    <div>
-
-                      <div className="text-[10px] text-gray-400 font-bold uppercase">
-                        {isZuxuOrder ? 'Est. Delivery' : 'Est. Arrival'}
-                      </div>
-
-                      <div className="font-extrabold text-white">
-                        {isDelivered
-                          ? 'Delivered 🎉'
-                          : isZuxuOrder
-                          ? activeOrder.estimatedDeliveryDate
-                            ? `By ${formatDate(activeOrder.estimatedDeliveryDate)}`
-                            : 'In a few days'
-                          : `~${activeOrder.etaMinutes || 15} mins`}
-                      </div>
-
-                    </div>
-                  </div>
-
+                <div className="font-extrabold text-white">
+                  {activeOrder.hostel}, Room {activeOrder.roomNumber}
                 </div>
 
               </div>
             </div>
+
+            <div className="flex items-center gap-2">
+
+              <div className="p-2 rounded-xl bg-gray-800 text-brand-yellow">
+                <Clock className="w-4 h-4" />
+              </div>
+
+              <div>
+
+                <div className="text-[10px] text-gray-400 font-bold uppercase">
+                  {isZuxuOrder ? 'Est. Delivery' : 'Est. Arrival'}
+                </div>
+
+                <div className="font-extrabold text-white">
+                  {isDelivered
+                    ? 'Delivered 🎉'
+                    : isZuxuOrder
+                    ? activeOrder.estimatedDeliveryDate
+                      ? `By ${formatDate(activeOrder.estimatedDeliveryDate)}`
+                      : 'In a few days'
+                    : foodEtaText(activeOrder)}
+                </div>
+
+              </div>
+            </div>
+
           </div>
 
         </div>
-
-        {/* CLICKABLE SLIDER DOTS (only when the ad is shown) */}
-        <div className={`${showAd ? 'flex' : 'hidden'} justify-center items-center gap-2 mt-3`}>
-
-          {[0, 1].map((index) => (
-
-            <button
-              key={index}
-              type="button"
-              onClick={() => goToSlide(index)}
-              aria-label={`Go to slide ${index + 1}`}
-              aria-current={activeSlide === index ? 'true' : undefined}
-              className={`rounded-full transition-all duration-300 ${
-                activeSlide === index
-                  ? 'w-6 h-2 bg-brand-yellow'
-                  : 'w-2 h-2 bg-gray-300 hover:bg-gray-400'
-              }`}
-            />
-
-          ))}
-
-        </div>
-
       </div>
 
       {/* ORDER PROGRESS TIMELINE */}
@@ -666,20 +539,38 @@ export default function OrderTrackingView({
           </div>
         )}
 
-        {/* CONTACT KITCHEN */}
-        <div className="pt-2">
-
-          <a
-            href="tel:9999988888"
-            className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-brand-black font-bold text-xs rounded-2xl flex items-center justify-center gap-2 transition-colors"
-          >
-            <Phone className="w-3.5 h-3.5" />
-            <span>{isZuxuOrder ? 'Call Bhook_Lgi / Zuxu support' : 'Call Hostel Kitchen / Delivery Guy'}</span>
-          </a>
-
-        </div>
+        {/* CALL THE DELIVERY PARTNER — only while it's on the way, with
+            the number they gave when they joined (no demo numbers). */}
+        {activeOrder.status === 'out_for_delivery' && activeOrder.deliveryPartnerPhone && (
+          <div className="pt-2">
+            <a
+              href={`tel:${activeOrder.deliveryPartnerPhone}`}
+              className="w-full py-3.5 bg-green-600 hover:bg-green-700 text-white font-black text-sm rounded-2xl flex items-center justify-center gap-2 transition-colors"
+            >
+              <Phone className="w-4 h-4" />
+              <span>
+                Call {activeOrder.deliveryPartnerName ? activeOrder.deliveryPartnerName.split(' ')[0] : 'delivery partner'}
+                {' '}· {activeOrder.deliveryPartnerPhone}
+              </span>
+            </a>
+            <p className="mt-1.5 text-center text-[11px] text-gray-500">Your delivery partner is on the way 🛵</p>
+          </div>
+        )}
 
       </div>
+
+      {/* CANCEL (very bottom) — only while the order is still waiting
+          to be accepted; the server checks again. */}
+      {activeOrder.status === 'placed' && (
+        <button
+          type="button"
+          disabled={cancelling}
+          onClick={handleCancelOrder}
+          className="w-full rounded-2xl border border-red-200 bg-white py-3 text-sm font-black text-red-600 hover:bg-red-50 disabled:opacity-50"
+        >
+          {cancelling ? 'Cancelling…' : 'Cancel order'}
+        </button>
+      )}
 
       {reviewItem && (
         <ReviewModal

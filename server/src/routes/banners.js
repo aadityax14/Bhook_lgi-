@@ -115,49 +115,154 @@ router.put('/', adminOnly, (req, res) => {
 });
 
 // =============================================================
-// ZUXU AD ABOVE ORDER TRACKING
-// Text + up to 4 product photos, set by the admin.
+// PROMO CAROUSEL ABOVE ORDER TRACKING
+// A list of slides set by the admin (Admin → Banners). Each slide:
+// theme, photo, badge, title, text, button + what it opens, an
+// optional last day (expired slides are hidden), shown / hidden.
+// (Older saves were a single ad object; the app still reads them.)
 // =============================================================
 
-const MAX_AD_IMAGES = 4;
-const AD_TEXT_LIMITS = { badge: 40, title: 60, subtitle: 160, buttonText: 30 };
+const MAX_PROMO_SLIDES = 8;
+const PROMO_TEXT_LIMITS = { badge: 40, title: 60, subtitle: 160, buttonText: 30, emoji: 8 };
+const PROMO_THEMES = ['yellow', 'dark', 'pink', 'cream'];
+const PROMO_ACTIONS = ['menu', 'zuxu', 'work', 'link', 'none'];
 
-// GET /api/banners/tracking-ad  (public) → ad or null (= app default)
+// GET /api/banners/tracking-ad  (public) → { slides } or null (= app default)
 router.get('/tracking-ad', (req, res) => {
   res.json({ success: true, data: store.getTrackingAd() });
 });
 
-// PUT /api/banners/tracking-ad  { enabled, badge, title, subtitle, buttonText, images }  (admin)
+// PUT /api/banners/tracking-ad  { slides: [...] }  (admin, in display order)
 router.put('/tracking-ad', adminOnly, (req, res) => {
-  const body = req.body || {};
-  const ad = { enabled: body.enabled !== false };
+  const slides = req.body?.slides;
 
-  for (const [field, max] of Object.entries(AD_TEXT_LIMITS)) {
-    ad[field] = String(body[field] ?? '').trim().slice(0, max);
+  if (!Array.isArray(slides) || slides.length === 0 || slides.length > MAX_PROMO_SLIDES) {
+    return res.status(400).json({ success: false, error: `Keep between 1 and ${MAX_PROMO_SLIDES} slides.` });
   }
 
-  const images = Array.isArray(body.images) ? body.images : [];
-  if (images.length > MAX_AD_IMAGES) {
-    return res.status(400).json({ success: false, error: `Use at most ${MAX_AD_IMAGES} photos.` });
-  }
+  const cleaned = [];
 
-  ad.images = [];
-  for (const [index, value] of images.entries()) {
-    const image = cleanImage(value);
-    if (image === null) {
-      return res.status(400).json({ success: false, error: `Photo ${index + 1}: please upload it again.` });
+  for (const [index, slide] of slides.entries()) {
+    if (!slide || typeof slide !== 'object') {
+      return res.status(400).json({ success: false, error: `Slide ${index + 1} is invalid.` });
     }
-    if (image) ad.images.push(image);
+
+    const out = {
+      id: String(slide.id || `slide-${index + 1}`).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || `slide-${index + 1}`,
+      theme: PROMO_THEMES.includes(slide.theme) ? slide.theme : 'yellow',
+      // 'full' = one uploaded picture fills the whole slide
+      layout: slide.layout === 'full' ? 'full' : 'split',
+      action: PROMO_ACTIONS.includes(slide.action) ? slide.action : 'none',
+      enabled: slide.enabled !== false
+    };
+
+    for (const [field, max] of Object.entries(PROMO_TEXT_LIMITS)) {
+      out[field] = String(slide[field] ?? '').trim().slice(0, max);
+    }
+
+    if (!out.title) {
+      return res.status(400).json({ success: false, error: `Slide ${index + 1}: enter a title.` });
+    }
+
+    const image = cleanImage(slide.image);
+    if (image === null) {
+      return res.status(400).json({ success: false, error: `Slide ${index + 1}: please upload the photo again.` });
+    }
+    out.image = image;
+
+    // Website link only for the "link" button
+    out.link = '';
+    if (out.action === 'link') {
+      const link = cleanLink(slide.link);
+      if (!link || !link.startsWith('https://')) {
+        return res.status(400).json({ success: false, error: `Slide ${index + 1}: the link must start with https://` });
+      }
+      out.link = link;
+    }
+
+    // Optional last day the slide is shown (YYYY-MM-DD)
+    const endsAt = String(slide.endsAt || '').trim();
+    if (endsAt && !/^\d{4}-\d{2}-\d{2}$/.test(endsAt)) {
+      return res.status(400).json({ success: false, error: `Slide ${index + 1}: invalid end date.` });
+    }
+    out.endsAt = endsAt;
+
+    cleaned.push(out);
   }
 
-  ad.updatedAt = new Date().toISOString();
-
-  res.json({ success: true, data: store.setTrackingAd(ad) });
+  res.json({
+    success: true,
+    data: store.setTrackingAd({ slides: cleaned, updatedAt: new Date().toISOString() })
+  });
 });
 
 // DELETE /api/banners/tracking-ad  (admin) → back to the app default
 router.delete('/tracking-ad', adminOnly, (req, res) => {
   store.setTrackingAd(null);
+  res.json({ success: true, data: null });
+});
+
+// =============================================================
+// HOME-SCREEN FOOD CIRCLES (All · Bhel · Maggie · Snacks · Chaat …)
+// The admin adds / deletes / reorders circles and picks each one's
+// photo, name, which category it shows and whether it is visible.
+// No photo = the app uses a product photo from that category.
+// =============================================================
+
+const MAX_CIRCLES = 12;
+const SLUG = /^[a-z0-9-]{1,40}$/;
+
+// GET /api/banners/category-circles  (public) → circles or null
+router.get('/category-circles', (req, res) => {
+  res.json({ success: true, data: store.getCategoryCircles() });
+});
+
+// PUT /api/banners/category-circles
+//   { circles: [{ id, label, category, image, enabled }] }  (admin, in display order)
+router.put('/category-circles', adminOnly, (req, res) => {
+  const circles = req.body?.circles;
+
+  if (!Array.isArray(circles) || circles.length === 0 || circles.length > MAX_CIRCLES) {
+    return res.status(400).json({ success: false, error: `Keep between 1 and ${MAX_CIRCLES} circles.` });
+  }
+
+  const cleaned = [];
+  for (const [index, circle] of circles.entries()) {
+    const id = String(circle?.id || '').toLowerCase();
+    const category = String(circle?.category || '').toLowerCase();
+    const label = String(circle?.label ?? '').trim().slice(0, 20);
+
+    if (!SLUG.test(id) || cleaned.some((c) => c.id === id)) {
+      return res.status(400).json({ success: false, error: `Circle ${index + 1} is invalid. Refresh and try again.` });
+    }
+    if (!SLUG.test(category)) {
+      return res.status(400).json({ success: false, error: `Circle ${index + 1}: choose which products it shows.` });
+    }
+    if (!label) {
+      return res.status(400).json({ success: false, error: `Circle ${index + 1}: enter a name.` });
+    }
+
+    const image = cleanImage(circle.image);
+    if (image === null) {
+      return res.status(400).json({ success: false, error: `${label}: please upload the photo again.` });
+    }
+
+    cleaned.push({
+      id,
+      label,
+      category,
+      image,
+      icon: String(circle.icon || '').slice(0, 8),
+      enabled: circle.enabled !== false
+    });
+  }
+
+  res.json({ success: true, data: store.setCategoryCircles(cleaned) });
+});
+
+// DELETE /api/banners/category-circles  (admin) → back to automatic photos
+router.delete('/category-circles', adminOnly, (req, res) => {
+  store.setCategoryCircles(null);
   res.json({ success: true, data: null });
 });
 

@@ -458,6 +458,42 @@ router.post('/', shopper, async (req, res) => {
   }
 });
 
+// POST /api/orders/:id/cancel  (the customer who placed it)
+// Allowed only while the order is still waiting ("placed"). Once the
+// kitchen / Zuxu accepted it, it can't be cancelled by the customer.
+router.post('/:id/cancel', shopper, (req, res) => {
+  try {
+    const order = store.getOrderById(req.params.id);
+
+    if (!order || String(order.userId) !== req.user.userId) {
+      return res.status(404).json({ success: false, error: 'Order not found' });
+    }
+
+    if (order.status === 'cancelled') {
+      return res.json({ success: true, message: 'Order already cancelled.', data: order });
+    }
+
+    if (order.status !== 'placed') {
+      return res.status(409).json({
+        success: false,
+        code: 'ALREADY_ACCEPTED',
+        error: 'This order was already accepted, so it can’t be cancelled now. Please contact Bhook_Lgi.'
+      });
+    }
+
+    let updated = store.updateOrderStatus(order.id, 'cancelled');
+    updated = store.updateOrderFields(updated.id, {
+      cancelledBy: 'customer',
+      cancelledAt: new Date().toISOString()
+    });
+
+    res.json({ success: true, message: 'Order cancelled.', data: updated });
+  } catch (err) {
+    console.error('CANCEL ORDER ERROR:', err);
+    res.status(500).json({ success: false, error: 'Could not cancel the order.' });
+  }
+});
+
 // PATCH /api/orders/:id/status
 // Admin, or on-duty chef/delivery staff (only their own steps)
 router.patch('/:id/status', kitchenAccess, async (req, res) => {
@@ -543,7 +579,7 @@ router.patch('/:id/status', kitchenAccess, async (req, res) => {
 
     if (isDeliveryPartner) {
       const result = await pool.query(
-        'SELECT login_id, full_name FROM staff_accounts WHERE id = $1',
+        'SELECT login_id, full_name, mobile FROM staff_accounts WHERE id = $1',
         [req.user.userId]
       );
       partner = result.rows[0] || null;
@@ -572,6 +608,8 @@ router.patch('/:id/status', kitchenAccess, async (req, res) => {
         deliveryPartnerId: req.user.userId,
         deliveryPartnerLoginId: partner?.login_id || null,
         deliveryPartnerName: partner?.full_name || null,
+        // The customer can call their delivery partner while it's on the way.
+        deliveryPartnerPhone: partner?.mobile || null,
         pickedUpAt: now
       });
     }

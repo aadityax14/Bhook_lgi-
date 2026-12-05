@@ -65,7 +65,7 @@ export default function Header({
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-sm transition-all">
 
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div className="max-w-4xl mx-auto px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
 
           {/* Brand Logo */}
           <button
@@ -142,7 +142,7 @@ export default function Header({
               <div className="h-10 w-10 rounded-full bg-gray-100 animate-pulse" />
             ) : isAuthenticated ? (
 
-              // Logged-in Profile
+              // Logged-in Profile menu (My Profile, My Orders, Logout…)
               <div className="relative">
 
                 <button
@@ -238,7 +238,7 @@ export default function Header({
               // Not logged in
               <button
                 onClick={() => setShowLogin(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-full bg-brand-yellow text-brand-black font-semibold hover:scale-105 transition-all"
+                className="flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full bg-brand-yellow text-brand-black text-sm font-bold hover:scale-105 transition-all"
               >
                 <User className="w-4 h-4" />
                 <span>Sign In</span>

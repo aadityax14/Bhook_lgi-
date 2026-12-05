@@ -1,15 +1,16 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 
-export default function SearchBar({ search, setSearch }) {
-  const quickTags = ['Half Bhel', 'Cooked Maggie', "Lay's", 'Bingo', 'Oreo'];
-
+// autoFocus: open the keyboard straight away (Search screen)
+export default function SearchBar({ search, setSearch, autoFocus = false }) {
   return (
-    <div className="mb-4 space-y-2">
+    <div className="mb-4">
       <div className="relative">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
         <input
-          type="text"
+          type="search"
+          autoFocus={autoFocus}
+          enterKeyHint="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search bhel, maggie, chips, biscuits..."
@@ -24,22 +25,6 @@ export default function SearchBar({ search, setSearch }) {
           </button>
         )}
       </div>
-
-      {/* Quick suggestions */}
-      {!search && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-          <span className="text-[11px] font-semibold text-gray-400 whitespace-nowrap">Try:</span>
-          {quickTags.map(tag => (
-            <button
-              key={tag}
-              onClick={() => setSearch(tag)}
-              className="text-[11px] font-medium bg-white text-gray-600 px-2.5 py-1 rounded-full border border-gray-200 hover:border-brand-yellow hover:text-brand-black transition-colors whitespace-nowrap"
-            >
-              {tag}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

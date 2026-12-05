@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Ban,
@@ -17,7 +17,7 @@ import {
 
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
-import { resolveMediaUrl } from '../../services/api';
+import { api, resolveMediaUrl } from '../../services/api';
 import { isAvailableInHostel, availableHostelsOf } from '../../utils/availability';
 import { computeFees } from '../../utils/fees';
 import ProductReviews from '../zuxu/ProductReviews';
@@ -25,14 +25,49 @@ import { Lightbox } from '../zuxu/ZuxuShared';
 
 const MAX_QTY = 20;
 
+// The whole Bhook_Lgi menu for "More from Bhook_Lgi" at the bottom of
+// the page. Kept for a minute so opening product after product doesn't
+// reload it each time.
+let menuCache = { at: 0, list: [] };
+
+const isZuxu = (product) =>
+  product?.storeId === 'store-zuxu' ||
+  String(product?.categoryId || '').toLowerCase() === 'zuxu';
+
+async function loadMenu() {
+  if (Date.now() - menuCache.at < 60000 && menuCache.list.length) return menuCache.list;
+  const res = await api.getProducts('all', '');
+  const list = (Array.isArray(res?.data) ? res.data : []).filter((p) => !isZuxu(p));
+  menuCache = { at: Date.now(), list };
+  return list;
+}
+
 /*
  * Full-screen product page for Bhook_Lgi items (like food apps):
  * photo gallery, details, size, spice, extras, quantity, Add to cart,
  * delivery info and customer reviews with photos.
  */
-export default function ProductDetailsPage({ product, onClose, onOpenCart }) {
+// onSelectProduct(p): open another product (from "More from Bhook_Lgi")
+export default function ProductDetailsPage({ product, onClose, onOpenCart, onSelectProduct }) {
   const { addToCart, items, feeSettings } = useCart();
   const { user } = useAuth();
+
+  // Other items to scroll through below this one
+  const [moreProducts, setMoreProducts] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadMenu()
+      .then((list) => {
+        if (!cancelled) setMoreProducts(list.filter((p) => p.id !== product?.id));
+      })
+      .catch(() => {
+        // Optional section
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [product?.id]);
 
   const variants = Array.isArray(product?.variants) ? product.variants : [];
   const addons = Array.isArray(product?.addons) ? product.addons : [];
@@ -315,13 +350,6 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart }) {
             </div>
           </section>
 
-          {/* ================= REVIEWS =================
-              Right under the product (before the options) so customers
-              see ratings and real customer photos first. */}
-          <section ref={reviewsRef} className="bg-white rounded-3xl border border-gray-100 shadow-soft overflow-hidden">
-            <ProductReviews productId={product.id} onSummary={setRating} limit={2} />
-          </section>
-
           {/* ================= SIZE ================= */}
           {variants.length > 1 && (
             <section className="bg-white rounded-3xl border border-gray-100 shadow-soft p-5">
@@ -410,6 +438,55 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart }) {
               </div>
             </section>
           )}
+
+          {/* ================= MORE FROM BHOOK_LGI =================
+              Keep scrolling to see the rest of the menu (small photos). */}
+          {moreProducts.length > 0 && (
+            <section className="pt-2">
+              <h2 className="text-lg font-black text-brand-black mb-3">More from Bhook_Lgi 🍜</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {moreProducts.map((item) => {
+                  const available = item.isAvailable !== false && isAvailableInHostel(item, user?.hostel);
+                  const photo = resolveMediaUrl(item.imageUrl || item.images?.[0]) || item.imageUrl;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectProduct?.(item)}
+                      className={`text-left bg-white rounded-2xl border border-gray-100 shadow-soft overflow-hidden active:scale-[0.98] transition ${
+                        available ? '' : 'opacity-60'
+                      }`}
+                    >
+                      <div className="aspect-square bg-gray-100">
+                        {photo ? (
+                          <img src={photo} alt={item.name} loading="lazy" className={`w-full h-full object-cover ${available ? '' : 'grayscale'}`} />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-3xl">🍜</div>
+                        )}
+                      </div>
+                      <div className="p-2.5">
+                        <p className="text-sm font-extrabold text-brand-black leading-tight line-clamp-2">{item.name}</p>
+                        <p className="mt-1 text-sm font-black">
+                          ₹{item.price}
+                          {!available && (
+                            <span className="ml-1.5 text-[10px] font-bold text-gray-500">
+                              {item.isAvailable === false ? 'Out of stock' : 'Not in your hostel'}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* ================= ALL REVIEWS (very bottom) =================
+              The rating button at the top scrolls here. */}
+          <section ref={reviewsRef} className="bg-white rounded-3xl border border-gray-100 shadow-soft overflow-hidden scroll-mt-20">
+            <ProductReviews productId={product.id} onSummary={setRating} />
+          </section>
 
         </div>
       </div>

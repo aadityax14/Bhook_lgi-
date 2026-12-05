@@ -9,6 +9,7 @@ import UsersManager from './UsersManager';
 import MenuOrderManager from './MenuOrderManager';
 import KitchenPlan from './KitchenPlan';
 import TrackingAdManager from './TrackingAdManager';
+import CategoryCirclesManager from './CategoryCirclesManager';
 import OrderItemDetails from '../orders/OrderItemDetails';
 import OrderStatusTabs, {
   ORDER_BUCKETS,
@@ -44,6 +45,24 @@ import PriceOptionsEditor, {
 } from './PriceOptionsEditor';
 
 const EMPTY_PRICE_OPTIONS = { variants: [], addons: [] };
+
+// "Today, 7:42 pm" / "Yesterday, 11:05 pm" / "3 Dec 2026, 9:10 pm"
+function formatOrderDateTime(value) {
+  if (!value) return 'Time not known';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Time not known';
+
+  const time = date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+
+  if (date.toDateString() === today.toDateString()) return `Today, ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`;
+
+  const day = date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${day}, ${time}`;
+}
 
 
 // ============================================================
@@ -767,6 +786,7 @@ const normalProducts = useMemo(() => {
         product.isAvailable !== false,
       priceOptions: toPriceOptionRows(product),
       availableHostels: Array.isArray(product.availableHostels) ? product.availableHostels : [],
+      prepTimeMinutes: product.prepTimeMinutes ? String(product.prepTimeMinutes) : '',
     });
   };
 
@@ -934,6 +954,9 @@ const normalProducts = useMemo(() => {
                 editForm.description,
               isAvailable:
                 editForm.isAvailable,
+              // Shown to the customer as the estimated time once the
+              // kitchen accepts their order ('' = not set).
+              prepTimeMinutes: editForm.prepTimeMinutes ? Number(editForm.prepTimeMinutes) : null,
               ...(priceOptions
                 ? {
                     variants: priceOptions.variants,
@@ -1076,6 +1099,8 @@ productType:
               Boolean(
                 newProduct.isAvailable
               ),
+
+            prepTimeMinutes: newProduct.prepTimeMinutes ? Number(newProduct.prepTimeMinutes) : null,
 
             ...(newPriceOptions
               ? {
@@ -1479,6 +1504,11 @@ if (order.status === 'delivered') {
               )}
 
             </div>
+
+            {/* When it was ordered */}
+            <p className="text-xs font-bold text-gray-600 mt-1">
+              🕒 {formatOrderDateTime(order.createdAt)}
+            </p>
 
             {order.estimatedDeliveryDate && (
               <p className="text-xs font-bold text-pink-700 mt-1">
@@ -2945,6 +2975,8 @@ if (order.status === 'delivered') {
         {activeTab === 'banners' && (
           <div className="space-y-10">
             <BannerManager />
+            {/* Round food photos under the search bar */}
+            <CategoryCirclesManager />
             {/* Zuxu ad shown above the customer's order tracking */}
             <TrackingAdManager />
           </div>
@@ -3252,6 +3284,32 @@ if (order.status === 'delivered') {
                 </div>
 
               </div>
+
+
+              {/* ESTIMATED TIME (shown to the customer after accepting) */}
+
+              {editingProduct?.categoryId !== 'zuxu' && (
+                <div>
+                  <label className="block text-sm font-black mb-2">
+                    Estimated time (minutes)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="600"
+                    value={editForm.prepTimeMinutes || ''}
+                    onChange={(event) =>
+                      setEditForm((previous) => ({ ...previous, prepTimeMinutes: event.target.value }))
+                    }
+                    placeholder="e.g. 20"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-brand-yellow"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    From "order accepted" to delivered. Customers see this after the kitchen accepts.
+                    For several items, the longest time is shown.
+                  </p>
+                </div>
+              )}
 
 
               {/* SIZES & EXTRAS PRICES */}
@@ -3619,6 +3677,31 @@ if (order.status === 'delivered') {
               </div>
 
 
+              {/* ESTIMATED TIME (shown to the customer after accepting) */}
+
+              {newProduct.categoryId !== 'zuxu' && (
+                <div>
+                  <label className="block text-sm font-black mb-2">
+                    Estimated time (minutes)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="600"
+                    value={newProduct.prepTimeMinutes || ''}
+                    onChange={(event) =>
+                      setNewProduct((previous) => ({ ...previous, prepTimeMinutes: event.target.value }))
+                    }
+                    placeholder="e.g. 20"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-brand-yellow"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    From "order accepted" to delivered. Customers see this after the kitchen accepts.
+                  </p>
+                </div>
+              )}
+
+
               {/* SIZES & EXTRAS PRICES */}
 
               {newProduct.categoryId !== 'zuxu' && (
@@ -3680,8 +3763,13 @@ if (order.status === 'delivered') {
                     Bhel
                   </option>
 
-                  <option value="maggi">
-                    Maggi
+                  {/* "maggie" = the Maggie circle on the customer menu */}
+                  <option value="maggie">
+                    Maggie
+                  </option>
+
+                  <option value="chaat">
+                    Chaat
                   </option>
 
                   <option value="cooked">

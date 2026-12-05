@@ -9,13 +9,12 @@ import { api } from '../services/api';
 
 const AuthContext = createContext();
 
-// Default profile details are kept for existing app UI compatibility
-// (shown before anyone signs in).
+// Before anyone signs in (no demo name / phone / hostel).
 const GUEST_USER = {
-  name: 'Aaditya Yadav',
-  phone: '9876543210',
-  hostel: 'GH4',
-  roomNumber: '312',
+  name: '',
+  phone: '',
+  hostel: '',
+  roomNumber: '',
   role: 'CUSTOMER'
 };
 

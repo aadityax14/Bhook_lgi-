@@ -8,6 +8,7 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Moon,
   Package,
   Pencil,
   Phone,
@@ -508,6 +509,18 @@ export default function ProfilePage({ onBack, onOpenOrders, onOpenNotifications,
           </form>
         )}
       </Section>
+
+      {/* ================= APPEARANCE (dark mode — coming soon) ================= */}
+      <div className="bg-white rounded-3xl border border-gray-100 shadow-soft px-4 sm:px-5 py-3.5 flex items-center gap-3">
+        <Moon className="w-5 h-5 text-gray-400 shrink-0" />
+        <span className="flex-1">
+          <span className="block text-sm font-black text-brand-black">Dark mode</span>
+          <span className="block text-xs text-gray-500">We're working on it 🌙</span>
+        </span>
+        <span className="px-2.5 py-1 rounded-full bg-gray-100 text-[11px] font-black text-gray-500">
+          Coming soon
+        </span>
+      </div>
 
       {/* ================= QUICK LINKS ================= */}
       <div className="bg-white rounded-3xl border border-gray-100 shadow-soft divide-y divide-gray-100 overflow-hidden">

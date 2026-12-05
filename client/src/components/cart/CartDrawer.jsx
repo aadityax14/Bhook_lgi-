@@ -2,7 +2,8 @@ import React from 'react';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
-export default function CartDrawer({ isOpen, onClose, onProceedToCheckout }) {
+// onAddMore('food' | 'zuxu'): close the cart and open that menu
+export default function CartDrawer({ isOpen, onClose, onProceedToCheckout, onAddMore }) {
   const {
     items,
     updateQuantity,
@@ -207,6 +208,19 @@ export default function CartDrawer({ isOpen, onClose, onProceedToCheckout }) {
                 type and order them one at a time.
               </p>
             )}
+
+            {/* Forgot something? Back to the menu without losing the cart */}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onAddMore?.(zuxuCount > 0 && zuxuCount === items.length ? 'zuxu' : 'food');
+              }}
+              className="w-full py-3 rounded-2xl border-2 border-dashed border-gray-300 bg-white text-sm font-black text-brand-black flex items-center justify-center gap-2 hover:border-brand-yellow hover:bg-brand-yellowLight/40 transition-colors"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              Add more items
+            </button>
 
             {/* Proceed to Order Button */}
             <button

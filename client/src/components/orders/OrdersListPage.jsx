@@ -14,7 +14,7 @@ export default function OrdersListPage({ onSelectOrder, onStartNewOrder }) {
       case 'preparing':
         return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-yellow-100 text-yellow-800 border border-yellow-300 animate-pulse">Preparing 🍜</span>;
       case 'ready':
-        return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-teal-100 text-teal-800">Ready 🥡</span>;
+        return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-teal-100 text-teal-800">Ready 🍱</span>;
       case 'ready_to_dispatch':
         return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-pink-100 text-pink-700">Ready to Dispatch 📦</span>;
       case 'out_for_delivery':

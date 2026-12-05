@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUp, ListOrdered, Package } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, ListOrdered, Package } from 'lucide-react';
 import { api } from '../../services/api';
 
 /*
@@ -123,6 +123,15 @@ export default function MenuOrderManager({ products, onSaved, showToast }) {
                   aria-label={`Move ${product.name} down`}
                 >
                   <ArrowDown size={16} />
+                </button>
+                <button
+                  onClick={() => move(index, rows.length - 1)}
+                  disabled={index === rows.length - 1}
+                  className="w-8 h-8 rounded-lg bg-white border flex items-center justify-center disabled:opacity-30"
+                  title="Show last"
+                  aria-label={`Show ${product.name} last`}
+                >
+                  <ChevronsDown size={16} />
                 </button>
               </div>
             </div>

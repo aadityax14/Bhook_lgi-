@@ -155,6 +155,9 @@ export const api = {
   // Only the signed-in customer's own orders
   getMyOrders: () => fetchJSON('/orders/my'),
 
+  // Customer cancels their own order (only before it is accepted)
+  cancelMyOrder: (id) => fetchJSON(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+
   // Admin: delete one order / clear history ('finished' or 'all')
   deleteOrder: (id) => fetchJSON(`/orders/${id}`, { method: 'DELETE' }),
   clearOrderHistory: (scope) =>
@@ -210,6 +213,23 @@ export const api = {
     fetchJSON('/auth/register', {
       method: 'POST',
       body: JSON.stringify(accountData),
+    }),
+
+  // Forgot password (6-digit code by email)
+  forgotPassword: (identifier) =>
+    fetchJSON('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier }),
+    }),
+  verifyResetCode: (identifier, code) =>
+    fetchJSON('/auth/verify-reset-code', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, code }),
+    }),
+  resetPassword: (identifier, code, newPassword) =>
+    fetchJSON('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, code, newPassword }),
     }),
 
   // Uses the saved token automatically.
@@ -314,6 +334,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ image }),
     }),
+
+  // Home-screen food circles (admin edits photo / name / shown)
+  getCategoryCircles: () => fetchJSON('/banners/category-circles'),
+  saveCategoryCircles: (circles) =>
+    fetchJSON('/banners/category-circles', {
+      method: 'PUT',
+      body: JSON.stringify({ circles }),
+    }),
+  resetCategoryCircles: () => fetchJSON('/banners/category-circles', { method: 'DELETE' }),
 
   // Zuxu ad above order tracking (admin edits it)
   getTrackingAd: () => fetchJSON('/banners/tracking-ad'),

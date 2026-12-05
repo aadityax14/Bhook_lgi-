@@ -50,6 +50,7 @@ const INITIAL_CATEGORIES = [
   { id: 'all', name: 'All Items', slug: 'all', icon: '🔥' },
   { id: 'bhel', name: 'Bhel', slug: 'bhel', icon: '🥗' },
   { id: 'maggie', name: 'Maggie', slug: 'maggie', icon: '🍜' },
+  { id: 'chaat', name: 'Chaat', slug: 'chaat', icon: '🥙' },
   { id: 'snacks', name: 'Snacks', slug: 'snacks', icon: '🍿' },
   { id: 'biscuits', name: 'Biscuits', slug: 'biscuits', icon: '🍪' },
   { id: 'cooked', name: 'Cooked', slug: 'cooked', icon: '🥡' },
@@ -380,6 +381,7 @@ class DataStore {
       reviews: [],
       banners: null,
       trackingAd: null,
+      categoryCircles: null,
       settings: { ...DEFAULT_SETTINGS },
       earningsArchive: {}
     };
@@ -455,6 +457,11 @@ this.data = {
   // Homepage hero banners set by the admin (null = app defaults)
   banners: Array.isArray(savedData.banners)
     ? savedData.banners
+    : null,
+
+  // Home-screen food circles (photo / name / shown), set by the admin
+  categoryCircles: Array.isArray(savedData.categoryCircles)
+    ? savedData.categoryCircles
     : null,
 
   // Zuxu advertisement above order tracking (null = app default)
@@ -1509,7 +1516,10 @@ if (product.isActive === undefined) {
       // Stock will be deducted when accepted (never for custom orders).
       stockDeducted: isCustom,
 
-      etaMinutes: 15,
+      // Estimated time is set when the kitchen accepts the order
+      // (from the admin's "estimated time" on each product).
+      etaMinutes: null,
+      etaAt: null,
 
       createdAt:
         new Date().toISOString(),
@@ -1585,6 +1595,33 @@ if (product.isActive === undefined) {
 
     order.updatedAt =
       new Date().toISOString();
+
+    // ---------------------------------------------------------
+    // ESTIMATED TIME — starts when the kitchen accepts.
+    // = the longest "estimated time" the admin set on its products.
+    // ---------------------------------------------------------
+
+    if (
+      ['accepted', 'preparing', 'ready', 'ready_to_dispatch', 'out_for_delivery'].includes(status) &&
+      !order.acceptedAt
+    ) {
+      order.acceptedAt = order.updatedAt;
+
+      const minutes = Math.max(
+        0,
+        ...(order.items || []).map(item =>
+          Number(this.getProductById(item.productId)?.prepTimeMinutes) || 0
+        )
+      );
+
+      if (minutes > 0) {
+        order.etaMinutes = minutes;
+        order.etaAt = new Date(Date.parse(order.acceptedAt) + minutes * 60000).toISOString();
+      } else {
+        order.etaMinutes = null;
+        order.etaAt = null;
+      }
+    }
 
     // ---------------------------------------------------------
     // NOTIFICATIONS
@@ -1901,6 +1938,17 @@ if (product.isActive === undefined) {
     this.data.banners = slides;
     this.persist();
     return this.data.banners;
+  }
+
+  // Home-screen food circles (null = app default)
+  getCategoryCircles() {
+    return this.data.categoryCircles || null;
+  }
+
+  setCategoryCircles(circles) {
+    this.data.categoryCircles = circles;
+    this.persist();
+    return this.data.categoryCircles;
   }
 
   // Zuxu ad above the customer's order tracking (null = app default)

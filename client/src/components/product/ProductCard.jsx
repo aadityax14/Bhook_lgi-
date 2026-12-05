@@ -16,13 +16,10 @@ export default function ProductCard({ product, rating, onSelectProduct, onQuickA
     e.stopPropagation();
     if (!isAvailable) return;
 
-    // If product has variants, spice choices, or addons, open customization bottom sheet
-    if (product.allowsSpiceCustomization || (product.variants && product.variants.length > 0) || (product.addons && product.addons.length > 0)) {
-      onSelectProduct(product);
-    } else {
-      // Quick add for simple items like chips/packets
-      onQuickAdd(product);
-    }
+    // ADD puts it straight in the cart (first size, spicy if it has a
+    // spice choice, no extras). Tapping the card opens the product page
+    // to choose size / spice / extras instead.
+    onQuickAdd(product);
   };
 
   return (

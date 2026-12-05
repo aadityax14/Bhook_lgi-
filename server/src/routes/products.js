@@ -45,7 +45,10 @@ const ADVANCED_PRODUCT_FIELDS = [
   'seoTitle',
   'seoDescription',
   // Position on the customer menu (1 = shown first). Set by the admin.
-  'displayOrder'
+  'displayOrder',
+  // Minutes from "kitchen accepted" to "at the customer's door".
+  // The order's estimated time = the longest of its items.
+  'prepTimeMinutes'
 ];
 
 // =============================================================
@@ -173,6 +176,18 @@ const validateAdvancedFields = (data) => {
   for (const field of objectFields) {
     if (data[field] !== undefined && !isObject(data[field])) {
       return `${field} must be an object`;
+    }
+  }
+
+  if (data.prepTimeMinutes !== undefined) {
+    if (data.prepTimeMinutes === null || data.prepTimeMinutes === '') {
+      data.prepTimeMinutes = null;
+    } else {
+      const minutes = Math.round(Number(data.prepTimeMinutes));
+      if (!Number.isFinite(minutes) || minutes < 1 || minutes > 600) {
+        return 'Estimated time must be between 1 and 600 minutes';
+      }
+      data.prepTimeMinutes = minutes;
     }
   }
 

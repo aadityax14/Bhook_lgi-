@@ -16,6 +16,20 @@ export async function ensureUserProfileSchema() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_reason TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS terminated_at TIMESTAMPTZ;
+
+    -- Forgot password: one-time codes sent by email.
+    -- Only a hash of the code is stored, never the code itself.
+    CREATE TABLE IF NOT EXISTS password_reset_codes (
+      id BIGSERIAL PRIMARY KEY,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      attempts INT NOT NULL DEFAULT 0,
+      expires_at TIMESTAMPTZ NOT NULL,
+      used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_password_reset_codes_user
+      ON password_reset_codes (user_id, created_at DESC);
   `);
 }
 

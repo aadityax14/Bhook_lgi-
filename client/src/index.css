@@ -55,3 +55,99 @@
 .animate-slide-left {
   animation: slideLeft 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* ---------- Promo carousel (order tracking) ---------- */
+@keyframes floaty {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+.animate-floaty { animation: floaty 3.2s ease-in-out infinite; }
+
+@keyframes promoIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-promo-in { animation: promoIn 0.45s ease-out both; }
+
+/* ---------- Order status pill (bottom of Menu / Search) ---------- */
+/* In queue: hourglass flips */
+@keyframes hourglassFlip {
+  0%, 40% { transform: rotate(0deg); }
+  50%, 90% { transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
+.anim-queue { animation: hourglassFlip 2.4s ease-in-out infinite; }
+
+/* "…" typing dots */
+@keyframes dotBlink {
+  0%, 80%, 100% { opacity: 0.2; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+.anim-dot { animation: dotBlink 1.2s infinite; }
+.anim-dot:nth-child(2) { animation-delay: 0.2s; }
+.anim-dot:nth-child(3) { animation-delay: 0.4s; }
+
+/* Preparing: pan wobbles (steam uses .steam-particle) */
+@keyframes panWobble {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(10deg) translateY(-1px); }
+}
+.anim-preparing { animation: panWobble 0.9s ease-in-out infinite; transform-origin: 70% 70%; }
+
+/* Ready: box bounces */
+@keyframes readyBounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-5px) scale(1.08); }
+  60% { transform: translateY(0) scale(0.96); }
+}
+.anim-ready { animation: readyBounce 1.1s ease-in-out infinite; }
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(20deg); }
+}
+.anim-twinkle { animation: twinkle 1.4s ease-in-out infinite; }
+.anim-twinkle-late { animation: twinkle 1.4s ease-in-out 0.7s infinite; }
+
+/* Out for delivery: scooter rides + speed lines */
+@keyframes scooterRide {
+  0%, 100% { transform: translateX(-3px) rotate(-2deg); }
+  50% { transform: translateX(3px) rotate(2deg); }
+}
+.anim-delivery { animation: scooterRide 0.7s ease-in-out infinite; }
+
+@keyframes speedLine {
+  0% { transform: translateX(6px); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: translateX(-10px); opacity: 0; }
+}
+.anim-speed { animation: speedLine 0.8s linear infinite; }
+.anim-speed-late { animation: speedLine 0.8s linear 0.4s infinite; }
+
+/* Delivered: tick pops in, then pulses gently */
+@keyframes tickPop {
+  0% { transform: scale(0.3); }
+  60% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+@keyframes softPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+.anim-delivered { animation: tickPop 0.5s ease-out both, softPulse 1.8s ease-in-out 0.6s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-floaty, .anim-queue, .anim-dot, .anim-preparing, .anim-ready,
+  .anim-twinkle, .anim-twinkle-late, .anim-delivery, .anim-speed,
+  .anim-speed-late, .anim-delivered, .steam-particle { animation: none; }
+}
+
+/* Sideways rows (food circles, photo strips) scroll without
+   showing a scrollbar line. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
