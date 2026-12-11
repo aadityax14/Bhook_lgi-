@@ -64,6 +64,14 @@ router.put('/', requireRole('ADMIN'), (req, res) => {
     updates.kitchenOpen = req.body.kitchenOpen;
   }
 
+  // Indian winter look on / off
+  if (req.body?.winterTheme !== undefined) {
+    if (typeof req.body.winterTheme !== 'boolean') {
+      return res.status(400).json({ success: false, error: 'winterTheme must be true or false.' });
+    }
+    updates.winterTheme = req.body.winterTheme;
+  }
+
   if (Object.keys(updates).length === 0) {
     return res.status(400).json({ success: false, error: 'Nothing to update.' });
   }

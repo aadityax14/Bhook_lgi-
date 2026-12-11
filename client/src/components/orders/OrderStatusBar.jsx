@@ -100,7 +100,9 @@ function stepFor(order) {
         sub: mins !== null && mins > 0 ? `About ${mins} min to go` : 'The chef is on it',
       };
     case 'ready':
-      return { Icon: ReadyIcon, title: 'Your order is ready!', sub: 'Packed and waiting for pickup' };
+      return order.deliveryType === 'pickup'
+        ? { Icon: ReadyIcon, title: 'Ready for pickup!', sub: 'Come and collect it — tap to call the chef' }
+        : { Icon: ReadyIcon, title: 'Your order is ready!', sub: 'Packed and waiting for pickup' };
     case 'out_for_delivery':
       return { Icon: DeliveryIcon, title: 'Out for delivery', sub: `On the way to ${order.hostel || 'you'}` };
     default:

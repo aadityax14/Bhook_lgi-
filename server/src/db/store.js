@@ -366,7 +366,10 @@ const DEFAULT_SETTINGS = {
   packagingFee: 5,
   freeDeliveryFrom: 0,
   // Bhook_Lgi food kitchen open for orders? (Zuxu is never affected.)
-  kitchenOpen: true
+  kitchenOpen: true,
+  // Indian winter look for customers (snowman, chai, light snow,
+  // muffler on the logo). Switched off by the admin (Admin → Banners).
+  winterTheme: true
 };
 
 class DataStore {
@@ -1470,9 +1473,10 @@ if (product.isActive === undefined) {
         orderPayload.customerPhone ||
         '',
 
+      // No made-up default: pickup orders may have no hostel.
       hostel:
         orderPayload.hostel ||
-        'GH4',
+        '',
 
       roomNumber:
         orderPayload.roomNumber ||

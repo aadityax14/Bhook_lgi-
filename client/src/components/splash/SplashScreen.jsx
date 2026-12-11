@@ -55,7 +55,7 @@ export default function SplashScreen({ onFinish }) {
       <div className="flex flex-col items-center">
 
 
-       
+
 {/* LOGO */}
 <div
   className={`

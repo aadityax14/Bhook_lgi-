@@ -142,6 +142,41 @@
   .anim-speed-late, .anim-delivered, .steam-particle { animation: none; }
 }
 
+/* ---------- Winter theme: a little snow + morning mist (admin on/off) ---------- */
+@keyframes snowFall {
+  0% { transform: translate3d(0, -10vh, 0); }
+  100% { transform: translate3d(var(--drift, 16px), 110vh, 0); }
+}
+@keyframes snowSway {
+  0%, 100% { margin-left: 0; }
+  50% { margin-left: 10px; }
+}
+.snowflake {
+  position: absolute;
+  top: 0;
+  color: #ffffff;
+  text-shadow: 0 0 4px rgba(120, 160, 210, 0.6);
+  will-change: transform;
+  animation-name: snowFall, snowSway;
+  animation-timing-function: linear, ease-in-out;
+  animation-iteration-count: infinite, infinite;
+  user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowflake { display: none; }
+}
+
+/* Soft winter morning mist drifting at the top of the screen */
+@keyframes mistDrift {
+  0%, 100% { transform: translateX(-4%); opacity: 0.55; }
+  50% { transform: translateX(4%); opacity: 0.85; }
+}
+.winter-mist { animation: mistDrift 14s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-mist { animation: none; }
+}
+
 /* Sideways rows (food circles, photo strips) scroll without
    showing a scrollbar line. */
 .no-scrollbar {

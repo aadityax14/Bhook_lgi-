@@ -170,9 +170,10 @@ export default function ChefDashboard() {
 
   const deliveryOrders = canDeliver
     ? orders.filter(order =>
+        order.deliveryType !== 'pickup' && (
         order.status === 'ready' ||
         (order.status === 'out_for_delivery' &&
-          (order.deliveryByMe || !order.deliveryPartnerId))
+          (order.deliveryByMe || !order.deliveryPartnerId)))
       )
     : [];
 
@@ -237,6 +238,23 @@ export default function ChefDashboard() {
       );
     }
 
+    if (order.status === 'ready' && order.deliveryType === 'pickup') {
+      // Pickup: the customer comes to collect it (no delivery partner)
+      return (
+        <button
+          disabled={busy}
+          onClick={() => updateStatus(order.id, 'delivered')}
+          className="w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl font-black bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-60"
+        >
+          {busy ? spinner : (
+            <>
+              <Check className="w-5 h-5" /> Customer collected ✓
+            </>
+          )}
+        </button>
+      );
+    }
+
     if (order.status === 'ready') {
       return (
         <p className="text-center text-sm font-bold text-green-700 bg-green-50 rounded-xl py-3">
@@ -291,9 +309,26 @@ export default function ChefDashboard() {
 
             <div className="text-left sm:text-right">
               <p className="font-black text-gray-900">₹{order.total}</p>
-              <p className="text-sm text-gray-500">
-                {order.customerName} · {order.hostel} • Room {order.roomNumber}
-              </p>
+              {order.deliveryType === 'pickup' ? (
+                <>
+                  <p className="text-sm text-gray-500">{order.customerName}</p>
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-black text-purple-700">
+                    🏃 Pickup — customer collects
+                  </span>
+                  {order.customerPhone && (
+                    <a
+                      href={`tel:${order.customerPhone}`}
+                      className="mt-1 flex w-fit items-center gap-1.5 rounded-lg bg-green-50 px-2.5 py-1 text-xs font-black text-green-700 sm:ml-auto"
+                    >
+                      📞 {order.customerPhone}
+                    </a>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-gray-500">
+                  {order.customerName} · {order.hostel} • Room {order.roomNumber}
+                </p>
+              )}
             </div>
           </div>
 

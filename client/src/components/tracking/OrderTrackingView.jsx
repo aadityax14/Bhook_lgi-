@@ -193,7 +193,23 @@ export default function OrderTrackingView({
     );
   }
 
-  const stages = isZuxuOrder ? ZUXU_STAGES : STAGES;
+  // Pickup: no delivery step; the last step is "Collected"
+  const isPickupOrder = activeOrder.deliveryType === 'pickup';
+  const stages = isZuxuOrder
+    ? ZUXU_STAGES
+    : isPickupOrder
+    ? STAGES.filter((s) => s.key !== 'out_for_delivery').map((s) =>
+        s.key === 'ready'
+          ? { ...s, title: 'Ready for Pickup', desc: 'Packed — come and collect it' }
+          : s.key === 'delivered'
+          ? { ...s, title: 'Collected', desc: 'Enjoy your cravings!' }
+          : s
+      )
+    : STAGES;
+
+  // Chef to call (pickup orders: to ask where to collect)
+  const chefName = activeOrder.cookedByName || activeOrder.assignedChefName || '';
+  const chefPhone = activeOrder.cookedByPhone || activeOrder.assignedChefPhone || '';
 
   const currentStageIndex = stages.findIndex(
     stage => stage.key === activeOrder.status
@@ -536,6 +552,32 @@ export default function OrderTrackingView({
           <div className="p-3 rounded-2xl bg-gray-50 border border-gray-100 text-xs text-gray-600">
             <span className="font-bold text-gray-800">Note: </span>
             "{activeOrder.deliveryNotes}"
+          </div>
+        )}
+
+        {/* PICKUP: call the chef to ask where to collect */}
+        {isPickupOrder && !['delivered', 'cancelled'].includes(activeOrder.status) && (
+          <div className="pt-2">
+            {chefPhone ? (
+              <>
+                <a
+                  href={`tel:${chefPhone}`}
+                  className="w-full py-3.5 bg-purple-600 hover:bg-purple-700 text-white font-black text-sm rounded-2xl flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span>
+                    Call chef {chefName ? chefName.split(' ')[0] : ''} · {chefPhone}
+                  </span>
+                </a>
+                <p className="mt-1.5 text-center text-[11px] text-gray-500">
+                  🏃 Pickup order — call to ask where to collect it
+                </p>
+              </>
+            ) : (
+              <p className="rounded-2xl bg-purple-50 border border-purple-100 px-4 py-3 text-center text-xs font-bold text-purple-700">
+                🏃 Pickup order — the chef's number shows here once your order is accepted
+              </p>
+            )}
           </div>
         )}
 

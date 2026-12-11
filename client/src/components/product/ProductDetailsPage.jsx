@@ -22,6 +22,7 @@ import { isAvailableInHostel, availableHostelsOf } from '../../utils/availabilit
 import { computeFees } from '../../utils/fees';
 import ProductReviews from '../zuxu/ProductReviews';
 import { Lightbox } from '../zuxu/ZuxuShared';
+import MiniCartBar from '../cart/MiniCartBar';
 
 const MAX_QTY = 20;
 
@@ -79,7 +80,8 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart, onSel
 
   const [activeImage, setActiveImage] = useState(0);
   // Width ÷ height of the photo on show (frame follows it)
-  const [imageRatio, setImageRatio] = useState(4 / 3);
+  // Long descriptions show 2 lines with a More button
+  const [showFullDescription, setShowFullDescription] = useState(false);
   const [lightboxAt, setLightboxAt] = useState(null);
   const [selectedVariant, setSelectedVariant] = useState(variants[0] || null);
   const [spiceLevel, setSpiceLevel] = useState('spicy');
@@ -146,7 +148,7 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart, onSel
     <div className="fixed inset-0 z-[90] bg-brand-cream overflow-y-auto" role="dialog" aria-modal="true" aria-label={product.name}>
       {/* ================= TOP BAR ================= */}
       <div className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-gray-100">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div className="max-w-3xl mx-auto px-3 py-2 flex items-center justify-between gap-3">
           <button
             onClick={onClose}
             className="flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-sm font-bold hover:bg-gray-100"
@@ -172,18 +174,12 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart, onSel
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto pb-32">
-        {/* ================= GALLERY ================= */}
-        <div className="sm:px-4 sm:pt-4">
+      <div className="max-w-3xl mx-auto pb-28">
+        {/* ================= PHOTO (short strip, ~28% of the screen) ================= */}
+        <div className="sm:px-4 sm:pt-3">
           <div
-            // The frame takes the photo's own shape (no empty / blurred
-            // box around it). Very tall photos are limited to 70% of the
-            // screen height and centred.
-            className="relative mx-auto bg-gray-100 sm:rounded-3xl overflow-hidden"
-            style={{
-              aspectRatio: String(imageRatio),
-              width: `min(100%, calc(70vh * ${imageRatio}))`,
-            }}
+            className="relative w-full bg-gray-100 sm:rounded-3xl overflow-hidden"
+            style={{ height: 'clamp(170px, 28vh, 260px)' }}
             onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
             onTouchEnd={(e) => {
               const diff = touchX.current - e.changedTouches[0].clientX;
@@ -198,17 +194,10 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart, onSel
                 onClick={() => setLightboxAt(activeImage)}
                 aria-label="View photo full screen"
               >
-                {/* Fills the frame (enlarged if the photo is smaller) */}
                 <img
                   src={resolveMediaUrl(images[activeImage])}
                   alt={product.name}
-                  onLoad={(e) => {
-                    const { naturalWidth, naturalHeight } = e.currentTarget;
-                    if (naturalWidth && naturalHeight) {
-                      setImageRatio(naturalWidth / naturalHeight);
-                    }
-                  }}
-                  className={`w-full h-full object-contain ${canAdd ? '' : 'grayscale-[40%]'}`}
+                  className={`w-full h-full object-cover ${canAdd ? '' : 'grayscale-[40%]'}`}
                 />
               </button>
             ) : (
@@ -220,23 +209,27 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart, onSel
                 <button
                   type="button"
                   onClick={() => go(-1)}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 shadow flex items-center justify-center"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 shadow flex items-center justify-center"
                   aria-label="Previous photo"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => go(1)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 shadow flex items-center justify-center"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 shadow flex items-center justify-center"
                   aria-label="Next photo"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
-                  {images.map((_, i) => (
-                    <span
-                      key={i}
+                {/* Dots (tap to jump to a photo) */}
+                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5">
+                  {images.map((src, i) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => setActiveImage(i)}
+                      aria-label={`Photo ${i + 1}`}
                       className={`h-1.5 rounded-full transition-all ${i === activeImage ? 'w-5 bg-white' : 'w-1.5 bg-white/60'}`}
                     />
                   ))}
@@ -245,199 +238,184 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart, onSel
             )}
 
             {/* Status badge */}
-            <div className="absolute top-3 left-3">
+            <div className="absolute top-2 left-2">
               {!inStock ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-black/90 px-3 py-1 text-xs font-black text-brand-chili">
-                  <Ban className="w-3.5 h-3.5" /> Out of stock
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-black/90 px-2.5 py-0.5 text-[11px] font-black text-brand-chili">
+                  <Ban className="w-3 h-3" /> Out of stock
                 </span>
               ) : !inMyHostel ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-3 py-1 text-xs font-black text-gray-700">
-                  <MapPinOff className="w-3.5 h-3.5" /> Not available in {user?.hostel || 'your hostel'}
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-black text-gray-700">
+                  <MapPinOff className="w-3 h-3" /> Not in {user?.hostel || 'your hostel'}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-black text-emerald-700">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-black text-emerald-700">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Available
                 </span>
               )}
             </div>
           </div>
-
-          {images.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto px-4 sm:px-0 pt-3">
-              {images.map((src, i) => (
-                <button
-                  key={src}
-                  type="button"
-                  onClick={() => setActiveImage(i)}
-                  className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 ${
-                    i === activeImage ? 'border-brand-yellow' : 'border-transparent'
-                  }`}
-                >
-                  <img src={resolveMediaUrl(src)} alt={`${product.name} ${i + 1}`} className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
-        <div className="px-4 space-y-4 mt-4">
-          {/* ================= INFO ================= */}
-          <section className="bg-white rounded-3xl border border-gray-100 shadow-soft p-5">
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-brand-yellowHover">
-                {product.categoryId || 'Snack'}
-              </span>
-              {product.isCooked && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-yellow px-2 py-0.5 text-[10px] font-black">
-                  <Flame className="w-3 h-3" /> Cooked fresh
-                </span>
-              )}
-              {product.allowsSpiceCustomization && (
-                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-black">🌶️ Spice of your choice</span>
-              )}
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-black text-brand-black leading-tight">{product.name}</h1>
-
-            {rating?.count > 0 && (
-              <button
-                type="button"
-                onClick={() => reviewsRef.current?.scrollIntoView({ behavior: 'smooth' })}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-black text-white"
-              >
-                <Star className="w-3.5 h-3.5 fill-white" /> {rating.average}
-                <span className="font-semibold text-white/85">· {rating.count} review{rating.count === 1 ? '' : 's'}</span>
-              </button>
-            )}
-
-            <p className="mt-3 text-2xl font-black text-brand-black">
-              ₹{basePrice}
-              {selectedVariant && variants.length > 1 && (
-                <span className="ml-2 text-sm font-bold text-gray-500">{selectedVariant.name}</span>
-              )}
-            </p>
-
-            {product.description && (
-              <p className="mt-3 text-sm leading-relaxed text-gray-600 whitespace-pre-line">{product.description}</p>
-            )}
-
-            {/* Notices */}
-            <div className="mt-4 space-y-2">
-              {!inStock && (
-                <p className="rounded-xl bg-gray-100 px-3 py-2 text-xs font-bold text-gray-700">
-                  Out of stock right now — check back soon.
-                </p>
-              )}
-              {inStock && !inMyHostel && (
-                <p className="rounded-xl bg-gray-100 px-3 py-2 text-xs font-bold text-gray-700">
-                  Only available in {availableHostelsOf(product).join(', ')}.
-                </p>
-              )}
-              {kitchenClosed && canAdd && (
-                <p className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
-                  <Lock className="w-3.5 h-3.5" /> Kitchen is closed right now — you can add it to your cart and order when it opens.
-                </p>
-              )}
-              {canAdd && (
-                <p className="flex items-center gap-2 rounded-xl bg-brand-yellowLight/70 px-3 py-2 text-xs font-bold text-brand-black">
-                  <Truck className="w-3.5 h-3.5" />
-                  {deliveryFee === 0
-                    ? `Free delivery to ${user?.hostel || 'your hostel'}`
-                    : `Delivery ₹${deliveryFee} to ${user?.hostel || 'your hostel'}`}
-                  {sameHostel && ' · chef in your hostel today 🎉'}
-                </p>
-              )}
-            </div>
-          </section>
-
-          {/* ================= SIZE ================= */}
-          {variants.length > 1 && (
-            <section className="bg-white rounded-3xl border border-gray-100 shadow-soft p-5">
-              <h2 className="text-sm font-black uppercase tracking-wider text-gray-500 mb-3">Choose size / portion</h2>
-              <div className="space-y-2">
-                {variants.map((variant) => {
-                  const on = (selectedVariant?.id || selectedVariant?.name) === (variant.id || variant.name);
-                  return (
-                    <button
-                      key={variant.id || variant.name}
-                      type="button"
-                      onClick={() => setSelectedVariant(variant)}
-                      className={`w-full flex items-center justify-between rounded-2xl border p-3.5 text-left transition ${
-                        on ? 'border-brand-yellow bg-brand-yellowLight/50' : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${on ? 'border-brand-black' : 'border-gray-300'}`}>
-                          {on && <span className="w-2.5 h-2.5 rounded-full bg-brand-black" />}
-                        </span>
-                        <span className="text-sm font-bold">{variant.name}</span>
-                      </span>
-                      <span className="text-sm font-black">₹{variant.price}</span>
-                    </button>
-                  );
-                })}
+        <div className="px-3 sm:px-4 space-y-3 mt-3">
+          {/* ================= EVERYTHING TO ORDER, IN ONE CARD ================= */}
+          <section className="bg-white rounded-3xl border border-gray-100 shadow-soft p-4 space-y-3.5">
+            {/* Name + price */}
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <h1 className="text-xl sm:text-2xl font-black text-brand-black leading-tight">{product.name}</h1>
+                <p className="shrink-0 text-xl sm:text-2xl font-black text-brand-black leading-tight">₹{basePrice}</p>
               </div>
-            </section>
-          )}
 
-          {/* ================= SPICE ================= */}
-          {product.allowsSpiceCustomization && (
-            <section className="bg-white rounded-3xl border border-gray-100 shadow-soft p-5">
-              <h2 className="text-sm font-black uppercase tracking-wider text-gray-500 mb-3">Spice preference</h2>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  ['spicy', '🌶️', 'Spicy', 'Kick of masala & chili', 'border-red-500 bg-red-50/70'],
-                  ['non-spicy', '🙂', 'Non-spicy', 'Mild, sweet & tangy', 'border-emerald-500 bg-emerald-50/70'],
-                ].map(([value, emoji, label, hint, activeClass]) => (
+              {/* Small chips: rating · cooked · category */}
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {rating?.count > 0 && (
                   <button
-                    key={value}
                     type="button"
-                    onClick={() => setSpiceLevel(value)}
-                    className={`p-3.5 rounded-2xl border flex items-center gap-3 text-left transition ${
-                      spiceLevel === value ? activeClass : 'border-gray-200 hover:border-gray-300'
-                    }`}
+                    onClick={() => reviewsRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                    className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-black text-white"
                   >
-                    <span className="text-2xl">{emoji}</span>
-                    <span>
-                      <span className="block text-sm font-extrabold">{label}</span>
-                      <span className="block text-[10px] text-gray-500">{hint}</span>
-                    </span>
+                    <Star className="w-3 h-3 fill-white" /> {rating.average}
+                    <span className="font-semibold text-white/85">· {rating.count}</span>
                   </button>
-                ))}
+                )}
+                {product.isCooked && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-brand-yellow px-2 py-0.5 text-[10px] font-black">
+                    <Flame className="w-3 h-3" /> Cooked fresh
+                  </span>
+                )}
+                <span className="text-[10px] font-black uppercase tracking-wider text-brand-yellowHover">
+                  {product.categoryId || 'Snack'}
+                </span>
               </div>
-            </section>
-          )}
 
-          {/* ================= EXTRAS ================= */}
-          {addons.length > 0 && (
-            <section className="bg-white rounded-3xl border border-gray-100 shadow-soft p-5">
-              <h2 className="text-sm font-black uppercase tracking-wider text-gray-500 mb-3">Add extras (optional)</h2>
-              <div className="space-y-2">
-                {addons.map((addon) => {
-                  const on = selectedAddons.some((a) => (a.id || a.name) === (addon.id || addon.name));
-                  return (
+              {product.description && (
+                <p className="mt-1.5 text-[13px] leading-snug text-gray-600 whitespace-pre-line">
+                  <span className={showFullDescription ? '' : 'line-clamp-2'}>{product.description}</span>
+                  {product.description.length > 90 && (
                     <button
-                      key={addon.id || addon.name}
                       type="button"
-                      onClick={() => toggleAddon(addon)}
-                      aria-pressed={on}
-                      className={`w-full flex items-center justify-between rounded-2xl border p-3.5 text-left transition ${
-                        on ? 'border-brand-yellow bg-brand-yellowLight/40' : 'border-gray-200 hover:border-gray-300'
-                      }`}
+                      onClick={() => setShowFullDescription((v) => !v)}
+                      className="text-xs font-black text-brand-black underline decoration-dotted"
                     >
-                      <span className="flex items-center gap-3">
-                        <span className={`w-5 h-5 rounded-lg flex items-center justify-center ${on ? 'bg-brand-yellow' : 'border border-gray-300'}`}>
-                          {on && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                        </span>
-                        <span className="text-sm font-bold">{addon.name}</span>
-                      </span>
-                      <span className="text-sm font-extrabold">+₹{addon.price}</span>
+                      {showFullDescription ? 'Less' : 'More'}
                     </button>
-                  );
-                })}
+                  )}
+                </p>
+              )}
+
+              {/* One-line notices */}
+              {(!inStock || (inStock && !inMyHostel) || (kitchenClosed && canAdd) || canAdd) && (
+                <div className="mt-2 space-y-1">
+                  {!inStock && (
+                    <p className="text-[11px] font-bold text-gray-600">Out of stock right now — check back soon.</p>
+                  )}
+                  {inStock && !inMyHostel && (
+                    <p className="text-[11px] font-bold text-gray-600">Only available in {availableHostelsOf(product).join(', ')}.</p>
+                  )}
+                  {kitchenClosed && canAdd && (
+                    <p className="flex items-center gap-1.5 text-[11px] font-bold text-red-600">
+                      <Lock className="w-3 h-3 shrink-0" /> Kitchen closed — add it now, order when it opens.
+                    </p>
+                  )}
+                  {canAdd && (
+                    <p className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600">
+                      <Truck className="w-3 h-3 shrink-0 text-brand-yellowHover" />
+                      {deliveryFee === 0
+                        ? `Free delivery to ${user?.hostel || 'your hostel'}`
+                        : `Delivery ₹${deliveryFee} to ${user?.hostel || 'your hostel'}`}
+                      {sameHostel && ' · chef in your hostel today 🎉'}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Size / portion (small pills) */}
+            {variants.length > 1 && (
+              <div>
+                <h2 className="text-[11px] font-black uppercase tracking-wider text-gray-500 mb-1.5">Size</h2>
+                <div className="flex flex-wrap gap-2">
+                  {variants.map((variant) => {
+                    const on = (selectedVariant?.id || selectedVariant?.name) === (variant.id || variant.name);
+                    return (
+                      <button
+                        key={variant.id || variant.name}
+                        type="button"
+                        onClick={() => setSelectedVariant(variant)}
+                        aria-pressed={on}
+                        className={`rounded-full border-2 px-3.5 py-1.5 text-xs font-black transition ${
+                          on ? 'border-brand-yellow bg-brand-yellow text-brand-black' : 'border-gray-200 text-gray-700 hover:border-gray-300'
+                        }`}
+                      >
+                        {variant.name} · ₹{variant.price}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </section>
-          )}
+            )}
+
+            {/* Spice (side by side) */}
+            {product.allowsSpiceCustomization && (
+              <div>
+                <h2 className="text-[11px] font-black uppercase tracking-wider text-gray-500 mb-1.5">Spice preference</h2>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    ['spicy', '🌶️', 'Spicy', 'border-red-500 bg-red-50 text-red-700'],
+                    ['non-spicy', '🙂', 'Non-spicy', 'border-emerald-500 bg-emerald-50 text-emerald-700'],
+                  ].map(([value, emoji, label, activeClass]) => {
+                    const on = spiceLevel === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setSpiceLevel(value)}
+                        aria-pressed={on}
+                        className={`relative flex items-center justify-center gap-2 rounded-2xl border-2 py-2.5 text-sm font-black transition ${
+                          on ? activeClass : 'border-gray-200 text-gray-600 hover:border-gray-300'
+                        }`}
+                      >
+                        <span className="text-lg leading-none">{emoji}</span>
+                        {label}
+                        {on && <Check className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 stroke-[3]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Extras (slim rows) */}
+            {addons.length > 0 && (
+              <div>
+                <h2 className="text-[11px] font-black uppercase tracking-wider text-gray-500 mb-1.5">Add extras (optional)</h2>
+                <div className="space-y-1.5">
+                  {addons.map((addon) => {
+                    const on = selectedAddons.some((a) => (a.id || a.name) === (addon.id || addon.name));
+                    return (
+                      <button
+                        key={addon.id || addon.name}
+                        type="button"
+                        onClick={() => toggleAddon(addon)}
+                        aria-pressed={on}
+                        className={`w-full flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+                          on ? 'border-brand-yellow bg-brand-yellowLight/60' : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <span className={`w-5 h-5 rounded-md flex items-center justify-center ${on ? 'bg-brand-yellow' : 'border border-gray-300'}`}>
+                            {on && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </span>
+                          <span className="text-sm font-bold">{addon.name}</span>
+                        </span>
+                        <span className="text-sm font-extrabold">+₹{addon.price}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
 
           {/* ================= MORE FROM BHOOK_LGI =================
               Keep scrolling to see the rest of the menu (small photos). */}
@@ -490,6 +468,16 @@ export default function ProductDetailsPage({ product, onClose, onOpenCart, onSel
 
         </div>
       </div>
+
+      {/* ================= WHAT'S IN THE CART (phones) =================
+          Same bar as on the menu, sitting just above "Add to cart". */}
+      <MiniCartBar
+        bottom="calc(76px + env(safe-area-inset-bottom, 0px))"
+        onOpenCart={() => {
+          onClose();
+          onOpenCart?.();
+        }}
+      />
 
       {/* ================= STICKY ADD TO CART ================= */}
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-100 shadow-[0_-6px_20px_rgba(0,0,0,0.06)]">

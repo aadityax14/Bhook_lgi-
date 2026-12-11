@@ -69,12 +69,20 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
       return;
     }
 
-    if (!formData.name.trim() || !formData.roomNumber.trim() || !formData.phone.trim()) {
-      setError('Please fill in your name, room number, and mobile number!');
+    // Pickup: the customer collects it, so no hostel / room is needed.
+    const pickup = formData.deliveryType === 'pickup';
+
+    if (!formData.name.trim() || !formData.phone.trim()) {
+      setError('Please fill in your name and mobile number!');
       return;
     }
 
-    if (!formData.hostel) {
+    if (!pickup && !formData.roomNumber.trim()) {
+      setError('Please fill in your room number!');
+      return;
+    }
+
+    if (!pickup && !formData.hostel) {
       setError('Please choose your hostel.');
       return;
     }
@@ -82,18 +90,20 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
     setError(null);
 
     // Save preferred user details to context & storage
+    // (a pickup order doesn't change the saved hostel / room)
     updateUser({
       name: formData.name,
       phone: formData.phone,
-      hostel: formData.hostel,
-      roomNumber: formData.roomNumber
+      ...(pickup ? {} : { hostel: formData.hostel, roomNumber: formData.roomNumber })
     });
 
     const orderPayload = {
       customerName: formData.name,
       customerPhone: formData.phone,
-      hostel: formData.hostel,
-      roomNumber: formData.roomNumber,
+      // Pickup: no delivery address. (The customer's own hostel, if
+      // known, is still sent so hostel-only items can be checked.)
+      hostel: pickup ? (user.hostel || '') : formData.hostel,
+      roomNumber: pickup ? '' : formData.roomNumber,
       deliveryType: formData.deliveryType,
       deliveryNotes: formData.notes,
       items: items.map(i => ({
@@ -280,6 +290,14 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
             </div>
           </div>
 
+          {/* PICKUP: no hostel / room needed */}
+          {formData.deliveryType === 'pickup' ? (
+            <div className="rounded-2xl border border-purple-100 bg-purple-50 px-4 py-3 text-xs font-bold text-purple-800">
+              🏃 You'll collect it yourself — no hostel or room needed. After your order is accepted,
+              you can call the chef from the tracking page to ask where to collect it.
+            </div>
+          ) : (
+          <>
           {/* Hostel Selection */}
           <div>
             <label className="block text-xs font-bold text-gray-700 mb-1.5">
@@ -320,6 +338,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
               />
             </div>
           </div>
+          </>
+          )}
 
           {/* Special Order Notes */}
           <div>

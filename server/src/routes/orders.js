@@ -35,13 +35,35 @@ const isZuxuProduct = (product) =>
   product?.storeId === 'store-zuxu' ||
   String(product?.categoryId || '').toLowerCase() === 'zuxu';
 
+// =============================================================
+// PICKUP ORDERS (the customer collects the food themselves)
+//   • never go to delivery partners / delivering chefs
+//   • no "out for delivery": ready → collected (= delivered),
+//     marked by the chef or the admin
+//   • hostel & room are not shown to chefs / delivery partners
+//   • the customer sees the chef's number to ask where to collect
+// =============================================================
+
+export const isPickup = (order) => order?.deliveryType === 'pickup';
+
+// Hostel / room hidden from kitchen & delivery staff on pickup orders
+const forStaff = (order) =>
+  isPickup(order) ? { ...order, hostel: null, roomNumber: null } : order;
+
+// Chef phone numbers are only for pickup customers
+const forCustomer = (order) =>
+  isPickup(order)
+    ? order
+    : { ...order, cookedByPhone: undefined, assignedChefPhone: undefined };
+
 // GET /api/orders/my
 // Orders placed by the signed-in customer only
 router.get('/my', shopper, (req, res) => {
   try {
     const orders = store
       .getOrders()
-      .filter(o => o.userId && String(o.userId) === req.user.userId);
+      .filter(o => o.userId && String(o.userId) === req.user.userId)
+      .map(forCustomer);
 
     res.json({
       success: true,
@@ -92,8 +114,14 @@ async function chefCanDeliver(user) {
 // GET /api/orders (Admin / on-duty kitchen & delivery staff)
 router.get('/', kitchenAccess, async (req, res) => {
   try {
-    if (req.user.role !== 'CHEF') {
+    if (req.user.role === 'ADMIN') {
       const orders = store.getOrders();
+      return res.json({ success: true, count: orders.length, data: orders });
+    }
+
+    // Delivery partners never get pickup orders (the customer collects).
+    if (req.user.role === 'DELIVERY') {
+      const orders = store.getOrders().filter((order) => !isPickup(order));
       return res.json({ success: true, count: orders.length, data: orders });
     }
 
@@ -105,7 +133,7 @@ router.get('/', kitchenAccess, async (req, res) => {
     const orders = store
       .getOrders()
       .map((order) => ({
-        ...order,
+        ...forStaff(order),
         kitchenForMe: isChefsOrder(order, req.user),
         assignedToMe:
           String(order.assignedChefId || '') === me ||
@@ -116,6 +144,7 @@ router.get('/', kitchenAccess, async (req, res) => {
         order.kitchenForMe ||
         (canDeliver &&
           order.orderType !== 'zuxu' &&
+          !isPickup(order) &&
           ['ready', 'out_for_delivery', 'delivered'].includes(order.status))
       );
 
@@ -199,13 +228,14 @@ router.patch('/:id/assign-chef', requireRole('ADMIN'), async (req, res) => {
         assignedChefId: null,
         assignedChefLoginId: null,
         assignedChefName: null,
+        assignedChefPhone: null,
         assignedChefAt: null
       });
       return res.json({ success: true, message: 'Order is open to every chef on duty.', data: updated });
     }
 
     const result = await pool.query(
-      `SELECT id, login_id, full_name, is_active
+      `SELECT id, login_id, full_name, mobile, is_active
          FROM staff_accounts
         WHERE id::text = $1 AND role = 'CHEF'`,
       [chefId]
@@ -224,6 +254,8 @@ router.patch('/:id/assign-chef', requireRole('ADMIN'), async (req, res) => {
       assignedChefId: String(chef.id),
       assignedChefLoginId: chef.login_id,
       assignedChefName: chef.full_name,
+      // Shown to the customer on pickup orders (to ask where to collect)
+      assignedChefPhone: chef.mobile || null,
       assignedChefAt: new Date().toISOString()
     });
 
@@ -274,7 +306,12 @@ router.get('/:id', requireRole('CUSTOMER', 'ADMIN', 'CHEF', 'DELIVERY'), (req, r
 
     res.json({
       success: true,
-      data: order
+      data:
+        req.user.role === 'CUSTOMER'
+          ? forCustomer(order)
+          : req.user.role === 'ADMIN'
+          ? order
+          : forStaff(order)
     });
   } catch (err) {
     res.status(500).json({
@@ -304,17 +341,20 @@ router.post('/', shopper, async (req, res) => {
     // BASIC VALIDATION
     // ============================================
 
+    // Pickup orders are collected by the customer: no hostel / room needed.
+    const pickupOrder = deliveryType === 'pickup';
+
     if (
       !customerName ||
-      !hostel ||
-      !roomNumber ||
+      (!pickupOrder && (!hostel || !roomNumber)) ||
       !items ||
       !items.length
     ) {
       return res.status(400).json({
         success: false,
-        error:
-          'Missing required order fields: name, hostel, roomNumber, and at least one item.'
+        error: pickupOrder
+          ? 'Missing required order fields: name and at least one item.'
+          : 'Missing required order fields: name, hostel, roomNumber, and at least one item.'
       });
     }
 
@@ -470,7 +510,7 @@ router.post('/:id/cancel', shopper, (req, res) => {
     }
 
     if (order.status === 'cancelled') {
-      return res.json({ success: true, message: 'Order already cancelled.', data: order });
+      return res.json({ success: true, message: 'Order already cancelled.', data: forCustomer(order) });
     }
 
     if (order.status !== 'placed') {
@@ -487,7 +527,7 @@ router.post('/:id/cancel', shopper, (req, res) => {
       cancelledAt: new Date().toISOString()
     });
 
-    res.json({ success: true, message: 'Order cancelled.', data: updated });
+    res.json({ success: true, message: 'Order cancelled.', data: forCustomer(updated) });
   } catch (err) {
     console.error('CANCEL ORDER ERROR:', err);
     res.status(500).json({ success: false, error: 'Could not cancel the order.' });
@@ -532,9 +572,33 @@ router.patch('/:id/status', kitchenAccess, async (req, res) => {
       });
     }
 
-    // Chef who also delivers: may move any food order on its way.
+    // Pickup orders: the customer collects them — no delivery step and
+    // no delivery partner. Ready → "delivered" (= collected).
+    const pickup = isPickup(existing);
+
+    if (pickup && status === 'out_for_delivery') {
+      return res.status(400).json({
+        success: false,
+        error: 'This is a pickup order — the customer collects it. Mark it “Collected” when they take it.'
+      });
+    }
+
+    if (pickup && req.user.role === 'DELIVERY') {
+      return res.status(403).json({
+        success: false,
+        error: 'Pickup orders are collected by the customer, not delivered.'
+      });
+    }
+
+    // Chef marks a pickup order collected (only once it's ready)
+    const chefCollect = pickup && req.user.role === 'CHEF' && status === 'delivered';
+    if (chefCollect && existing.status !== 'ready') {
+      return res.status(409).json({ success: false, error: 'Mark it ready first.' });
+    }
+
+    // Chef who also delivers: may move any (non-pickup) food order on its way.
     const deliveringChef =
-      DELIVERY_STEPS.includes(status) && (await chefCanDeliver(req.user));
+      !pickup && DELIVERY_STEPS.includes(status) && (await chefCanDeliver(req.user));
 
     // The admin gave this order to a different chef.
     if (!deliveringChef && isForOtherChef(existing, req.user)) {
@@ -547,6 +611,7 @@ router.patch('/:id/status', kitchenAccess, async (req, res) => {
     if (
       STAFF_ROLES.includes(req.user.role) &&
       !deliveringChef &&
+      !chefCollect &&
       !STATUS_PERMISSIONS[req.user.role].includes(status)
     ) {
       return res.status(403).json({
@@ -603,6 +668,24 @@ router.patch('/:id/status', kitchenAccess, async (req, res) => {
 
     const now = new Date().toISOString();
 
+    // The chef who takes the order on (shown to pickup customers so
+    // they can call and ask where to collect).
+    if (
+      req.user.role === 'CHEF' &&
+      ['accepted', 'preparing', 'ready'].includes(status) &&
+      !updated.cookedById
+    ) {
+      const chefRow = await pool.query(
+        'SELECT full_name, mobile FROM staff_accounts WHERE id = $1',
+        [req.user.userId]
+      );
+      updated = store.updateOrderFields(updated.id, {
+        cookedById: req.user.userId,
+        cookedByName: chefRow.rows[0]?.full_name || null,
+        cookedByPhone: chefRow.rows[0]?.mobile || null
+      });
+    }
+
     if (isDeliveryPartner && (status === 'out_for_delivery' || status === 'delivered') && !updated.deliveryPartnerId) {
       updated = store.updateOrderFields(updated.id, {
         deliveryPartnerId: req.user.userId,
@@ -629,7 +712,7 @@ router.patch('/:id/status', kitchenAccess, async (req, res) => {
     res.json({
       success: true,
       message: `Order status updated to ${status}`,
-      data: updated
+      data: req.user.role === 'ADMIN' ? updated : forStaff(updated)
     });
 
   } catch (err) {

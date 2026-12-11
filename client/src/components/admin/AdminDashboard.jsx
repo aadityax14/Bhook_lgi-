@@ -11,6 +11,7 @@ import KitchenPlan from './KitchenPlan';
 import TrackingAdManager from './TrackingAdManager';
 import CategoryCirclesManager from './CategoryCirclesManager';
 import EmailSettings from './EmailSettings';
+import WinterThemeCard from './WinterThemeCard';
 import OrderItemDetails from '../orders/OrderItemDetails';
 import OrderStatusTabs, {
   ORDER_BUCKETS,
@@ -1412,6 +1413,19 @@ productType:
       );
     }
 
+ // Pickup: the customer collects it (no delivery step)
+ if (order.status === 'ready' && order.deliveryType === 'pickup') {
+  return (
+    <button
+      disabled={saving}
+      onClick={() => handleOrderStatusChange(order.id, 'delivered')}
+      className="px-4 py-2 rounded-xl bg-purple-600 text-white font-bold disabled:opacity-50"
+    >
+      {saving ? 'Updating...' : 'Mark Collected'}
+    </button>
+  );
+}
+
  if (order.status === 'ready') {
   return (
     <button
@@ -1445,11 +1459,12 @@ if (order.status === 'delivered') {
     <button
       disabled={saving}
       onClick={() =>
-        handleOrderStatusChange(order.id, 'out_for_delivery')
+        // Pickup orders go back to "ready" (they never go out for delivery)
+        handleOrderStatusChange(order.id, order.deliveryType === 'pickup' ? 'ready' : 'out_for_delivery')
       }
       className="px-4 py-2 rounded-xl bg-orange-500 text-white font-bold disabled:opacity-50"
     >
-      {saving ? 'Updating...' : 'Undo Delivery'}
+      {saving ? 'Updating...' : order.deliveryType === 'pickup' ? 'Undo Collected' : 'Undo Delivery'}
     </button>
   );
 }
@@ -1541,10 +1556,16 @@ if (order.status === 'delivered') {
               ₹{order.total}
             </div>
 
-            <div className="text-xs text-gray-500">
-              {order.hostel} • Room{' '}
-              {order.roomNumber}
-            </div>
+            {order.deliveryType === 'pickup' ? (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-black text-purple-700">
+                🏃 Pickup
+              </span>
+            ) : (
+              <div className="text-xs text-gray-500">
+                {order.hostel} • Room{' '}
+                {order.roomNumber}
+              </div>
+            )}
 
           </div>
 
@@ -1606,21 +1627,30 @@ if (order.status === 'delivered') {
 
         <div className="mt-4 text-sm text-gray-600">
 
-          <div>
-            <strong>Hostel:</strong>{' '}
-            {order.hostel}
-          </div>
-
-          <div>
-            <strong>Room:</strong>{' '}
-            {order.roomNumber}
-          </div>
-
-          {order.deliveryType && (
-            <div>
-              <strong>Delivery:</strong>{' '}
-              {order.deliveryType}
+          {order.deliveryType === 'pickup' ? (
+            // Pickup: the customer collects it — no hostel / room shown
+            <div className="font-bold text-purple-700">
+              🏃 Pickup — the customer collects it (call them above)
             </div>
+          ) : (
+            <>
+              <div>
+                <strong>Hostel:</strong>{' '}
+                {order.hostel}
+              </div>
+
+              <div>
+                <strong>Room:</strong>{' '}
+                {order.roomNumber}
+              </div>
+
+              {order.deliveryType && (
+                <div>
+                  <strong>Delivery:</strong>{' '}
+                  {order.deliveryType === 'room_delivery' ? 'Room delivery' : order.deliveryType}
+                </div>
+              )}
+            </>
           )}
 
           {order.deliveryNotes && (
@@ -2989,6 +3019,8 @@ if (order.status === 'delivered') {
         {/* HOMEPAGE SLIDES TAB */}
         {activeTab === 'banners' && (
           <div className="space-y-10">
+            {/* Seasonal look: Indian winter (snowman, chai, snow) */}
+            <WinterThemeCard />
             <BannerManager />
             {/* Round food photos under the search bar */}
             <CategoryCirclesManager />

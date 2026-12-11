@@ -13,6 +13,7 @@ import ProductDetailsPage from './components/product/ProductDetailsPage';
 import CartDrawer from './components/cart/CartDrawer';
 import MiniCartBar from './components/cart/MiniCartBar';
 import OrderStatusBar from './components/orders/OrderStatusBar';
+import { useWinter, WinterSky } from './components/festive/Winter';
 import CheckoutModal from './components/checkout/CheckoutModal';
 import OrderConfirmationModal from './components/tracking/OrderConfirmationModal';
 import OrderTrackingView from './components/tracking/OrderTrackingView';
@@ -61,6 +62,8 @@ export default function App() {
   const [isZuxuView, setIsZuxuView] = useState(false);
 
   const { addToCart } = useCart();
+  // Indian winter look (on / off in Admin → Banners)
+  const winter = useWinter();
   const { setActiveOrderId } = useOrder();
 
   // The view is chosen from the signed-in account's role, which the
@@ -448,6 +451,9 @@ export default function App() {
 
   const customerApp = (
     <>
+
+      {/* WINTER: light snow + morning mist (customer screens only) */}
+      {winter && !isAdminView && <WinterSky />}
 
       {/* SPLASH SCREEN */}
       {showSplash && (

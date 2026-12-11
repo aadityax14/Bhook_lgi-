@@ -110,8 +110,11 @@ export function priceOrder(store, { items, deliveryType, hostel, kitchenHostels 
     const allowedHostels = Array.isArray(product.availableHostels)
       ? product.availableHostels.map(squash).filter(Boolean)
       : [];
+    // (A pickup order with no hostel given skips this check.)
+    const noHostelPickup = deliveryType === 'pickup' && !squash(hostel);
     if (
       allowedHostels.length > 0 &&
+      !noHostelPickup &&
       !allowedHostels.includes(squash(hostel))
     ) {
       return {
